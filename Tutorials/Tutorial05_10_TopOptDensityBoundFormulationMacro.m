@@ -273,7 +273,7 @@ classdef Tutorial05_10_TopOptDensityBoundFormulationMacro < handle
             s.constraint     = obj.constraint;
             s.designVariable = obj.designVariable;
             s.dualVariable   = obj.dualVariable;
-            s.maxIter        = 3;
+            s.maxIter        = 300;
             s.tolerance      = 1e-8;
             s.constraintCase = {'INEQUALITY','INEQUALITY','INEQUALITY','INEQUALITY'};
             s.ub             = [ones(obj.mesh.nnodes,1);1000];
