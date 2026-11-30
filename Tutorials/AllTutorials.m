@@ -62,6 +62,21 @@ testGenDB();
 OptimizeEllipseTutorial();
 OptimizeSuperformTutorial();
 
+% Tutorial14- EIFEM Preconditioning
+Tutorial14_1_EIFEMpreconditioner2D
+Tutorial14_2_EIFEM_DIpreconditioner2D
+Tutorial14_3_EIFEMpreconditioner3D
+Tutorial14_parametricMeshJoiner2D
+
+
+% Tutorial15 - Offline Preconditioning Data
+Tutorial15_1_OfflinePorous2D
+Tutorial15_2_OfflineAuxetic_2D
+Tutorial15_3_OfflinePorous3D
+Tutorial15_4_OfflineAuxetic3D
+Tutorial15_5_OfflineTrainingDataset_1Param
+Tutorial15_6_OfflineTrainingDataset_2Param
+
 close all;
 
 % Output:

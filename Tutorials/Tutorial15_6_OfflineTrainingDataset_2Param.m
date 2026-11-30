@@ -60,7 +60,7 @@ p.parameterNames  = {'tFrame', 'tCross'};
 p.parameterValues = parameterValues;
 
 %% EXPORT OPTIONS
-p.directory = fullfile('TutorialsOfflineDataset/Results', 'Lattice', s.method, s.inclusionType);
+p.directory = fullfile('Tutorials/OfflineResults', 'Lattice', s.method, s.inclusionType);
 p.saveMAT   = true;
 p.saveCSV   = true;
 

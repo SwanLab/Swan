@@ -47,7 +47,7 @@ p.parameterNames  = {'radius'};
 p.parameterValues = radii(:);
 
 %% EXPORT OPTIONS
-p.directory = fullfile('TutorialsOfflineDataset/Results', 'Circle', s.method, s.inclusionType);
+p.directory = fullfile('Tutorials/OfflineResults', 'Circle', s.method, s.inclusionType);
 p.saveMAT   = true;
 p.saveCSV   = true;
 
