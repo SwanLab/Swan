@@ -118,7 +118,7 @@ classdef Tutorial_TopOpt2DLatticeMacroNNNullSpace < handle
 
         function createMaterial(obj)
 
-            s.fileName      = 'LatticeNN_D4_ReLoBRaLo_10000';
+            s.fileName      = 'latticeNN_Adam_64x3_cholesky';
             s.mesh          = obj.mesh;
             s.young         = 1;
             s.parameterNames = {'rho','a','b'};
@@ -249,13 +249,13 @@ classdef Tutorial_TopOpt2DLatticeMacroNNNullSpace < handle
 
             s.ub = [ ...
                 ones(nRho,1); ...
-                0.98*ones(nA,1); ...
+                0.75*ones(nA,1); ...
                 3.00*ones(nB,1)];
 
             s.lb = [ ...
-                zeros(nRho,1); ...
-                zeros(nA,1); ...
-                0.30*ones(nB,1)];
+                1e-8*ones(nRho,1); ...
+                -0.75*ones(nA,1); ...
+                (1/3)*ones(nB,1)];
 
             s.tauMax = 1000;
             s.tau    = [];
@@ -270,7 +270,7 @@ classdef Tutorial_TopOpt2DLatticeMacroNNNullSpace < handle
             s.cost            = obj.cost;
             s.constraint      = obj.constraint;
             s.designVariable  = obj.designVariable;
-            s.maxIter         = 200;
+            s.maxIter         = 800;
             s.tolerance       = 1e-8;
             s.constraintCase  = {'EQUALITY'};
             s.primal          = 'PROJECTED GRADIENT';

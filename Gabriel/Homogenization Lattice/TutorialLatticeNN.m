@@ -549,10 +549,11 @@ classdef TutorialLatticeNN < handle
             s.periodicFun = 1;
 
             s.mesh = obj.baseMesh;
+            s.masterSlave = obj.masterSlave;
 
             bc = BoundaryConditions(s);
 
-            bc.updatePeriodicConditions(obj.masterSlave);
+            % bc.updatePeriodicConditions(obj.masterSlave);
 
         end
 
