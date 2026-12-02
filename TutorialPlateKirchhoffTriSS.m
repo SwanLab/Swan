@@ -187,7 +187,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             RHS = [zeros(numel(fT),1); Fq(fW); obj.tauW*Fdiv] ...
                 + t*obj.gW*[Fg(fT); -Fgw(fW); k*Fg];
 
-            [~, qq, gqq] = obj.loadIntegrals();
+            [qq, gqq] = obj.loadIntegrals();
             obj.phiConst = t/2*obj.gW^2*gqq - obj.tauW/2*qq;
         end
 
@@ -238,20 +238,14 @@ classdef TutorialPlateKirchhoffTriSS < handle
         end
 
         function computeErrors(obj, x, LHS, RHS)
-            s    = obj.integrateErrorTerms();
-            phiH = full(0.5*(x'*LHS*x) - RHS'*x) + obj.phiConst;
-            qw   = obj.loadIntegrals();
-            num  = obj.D*s(3) + obj.tauQ*s(10) + obj.tauTheta*s(11) + obj.tauW*s(12);
-            den  = obj.D*s(4) + obj.tauTheta*s(6) + obj.tauW*s(13);
-            e.h        = obj.h;
-            e.idCheck  = full((x'*LHS*x - RHS'*x)/(RHS'*x));
-            e.eC       = 2*(phiH + qw/2)/qw;
-            e.ePhi     = sqrt(num/den);
-            e.eTheta   = sqrt(s(3)/s(4));
-            e.eThetaL2 = sqrt(s(7)/s(8));
-            e.eKirch   = sqrt(s(9)/s(8));
-            e.eQ       = sqrt(s(5)/s(6));
-            e.eW       = sqrt(s(1)/s(2));
+            s   = obj.integrateErrorTerms();
+            den = obj.D*s(2) + obj.tauTheta*s(4) + obj.tauW*s(7);
+            e.h           = obj.h;
+            e.idCheck     = full((x'*LHS*x - RHS'*x)/(RHS'*x));
+            e.bending     = sqrt(obj.D*s(1)/den);
+            e.shearStrain = sqrt(obj.tauQ*s(3)/den);
+            e.rotation    = sqrt(obj.tauTheta*s(5)/den);
+            e.deflection  = sqrt(obj.tauW*s(6)/den);
             obj.errors = e;
         end
 
@@ -262,7 +256,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             w  = double(obj.wFun.fValues);
             Q  = double(obj.shearFun.fValues);
             [l, wg] = obj.triangleQuadrature(5);
-            s = zeros(1,13);
+            s = zeros(1,7);
             for e = 1:size(cn,1)
                 nd = cn(e,:);
                 xe = X(nd,:);
@@ -276,18 +270,14 @@ classdef TutorialPlateKirchhoffTriSS < handle
                 for g = 1:numel(wg)
                     lg = l(g,:);
                     xg = lg*xe;
-                    [wE, thE, gE, QE] = obj.exactAt(xg(1), xg(2));
-                    qE   = obj.loadValue(xg(1), xg(2));
-                    wh   = lg*w(nd);
-                    thh  = th(nd,:)'*lg';
-                    Qh   = Q(nd,:)'*lg';
-                    gh   = thh - gw + obj.gTheta*Qh - obj.gW*obj.loadGradient(xg(1), xg(2));
-                    Qtot = Qh - obj.tauQ*gh;
-                    v = [(wE - wh)^2, wE^2, ...
-                         obj.bendingDensity(gE - Gh), obj.bendingDensity(gE), ...
-                         sum((QE - Qtot).^2), sum(QE.^2), ...
-                         sum((thE - thh).^2), sum(thE.^2), sum((gw - thh).^2), ...
-                         sum(gh.^2), sum((QE - Qh).^2), (qE + divQh)^2, qE^2];
+                    [gE, QE] = obj.exactAt(xg(1), xg(2));
+                    qE  = obj.loadValue(xg(1), xg(2));
+                    thh = th(nd,:)'*lg';
+                    Qh  = Q(nd,:)'*lg';
+                    gh  = thh - gw + obj.gTheta*Qh - obj.gW*obj.loadGradient(xg(1), xg(2));
+                    v = [obj.bendingDensity(gE - Gh), obj.bendingDensity(gE), ...
+                         sum(gh.^2), sum(QE.^2), sum((QE - Qh).^2), ...
+                         (qE + divQh)^2, qE^2];
                     s = s + A2*wg(g)*v;
                 end
             end
@@ -319,21 +309,19 @@ classdef TutorialPlateKirchhoffTriSS < handle
             end
         end
 
-        function [qw, qq, gqq] = loadIntegrals(obj)
+        function [qq, gqq] = loadIntegrals(obj)
             q0 = obj.q0;
             switch obj.support
                 case 'SS'
-                    qw  = q0^2/(16*pi^4*obj.D);
                     qq  = q0^2/4;
                     gqq = q0^2*pi^2/2;
                 case 'clamped'
-                    qw  = q0^2/(32*pi^4*obj.D);
                     qq  = 5*q0^2/4;
                     gqq = 9*pi^2*q0^2;
             end
         end
 
-        function [w, th, gth, Q] = exactAt(obj, x, y)
+        function [gth, Q] = exactAt(obj, x, y)
             q0 = obj.q0;
             sx = sin(pi*x);
             sy = sin(pi*y);
@@ -342,16 +330,12 @@ classdef TutorialPlateKirchhoffTriSS < handle
                     W   = q0/(4*pi^4*obj.D);
                     cx  = cos(pi*x);
                     cy  = cos(pi*y);
-                    w   = W*sx*sy;
-                    th  = W*pi*[cx*sy; sx*cy];
                     gth = W*pi^2*[-sx*sy, cx*cy; cx*cy, -sx*sy];
                     Q   = q0/(2*pi)*[cx*sy; sx*cy];
                 case 'clamped'
                     W   = q0/(8*pi^4*obj.D);
                     s2x = sin(2*pi*x);
                     s2y = sin(2*pi*y);
-                    w   = W*sx^2*sy^2;
-                    th  = W*pi*[s2x*sy^2; s2y*sx^2];
                     gth = W*pi^2*[2*cos(2*pi*x)*sy^2, s2x*s2y; s2x*s2y, 2*cos(2*pi*y)*sx^2];
                     Q   = -q0/(4*pi)*[(2*cos(2*pi*y) - 1)*s2x; (2*cos(2*pi*x) - 1)*s2y];
             end
