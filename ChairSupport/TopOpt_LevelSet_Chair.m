@@ -80,8 +80,8 @@ classdef TopOpt_LevelSet_Chair< handle
             s.type     = 'LevelSet';
             s.plotting = true;
 
-            % FIXED REGIONS
-            region1 = @(x) (x(:,2) >= ...
+             % FIXED REGIONS
+            region1 = @(x) (x(:,2) >= ...   % Suports laterals
                 107.61 + ((58.471-107.61)/(-216.13+196.28))*(x(:,1)+196.28)) ...
                 & (x(:,2) < 106.79) ...
                 & (x(:,2) > 60.5328);
@@ -96,8 +96,28 @@ classdef TopOpt_LevelSet_Chair< handle
                 & (x(:,2) < 140.94) ...
                 & (x(:,2) > 108.76);
 
-            s.isFixed  = obj.computeFixedVolumeDomain(...
-                         @(x) region1(x) | region2(x)| region3(x));
+            boltMargin = 6;
+            baseStripWidth = 6;
+            yMin = min(obj.mesh.coord(:,2));
+
+            % Tornillos allargats
+            slotDx = @(x) x(:,1) - min(max(x(:,1),-149),-141);
+            region4 = @(x) hypot(slotDx(x),x(:,2)-112) <= 4.5 + boltMargin;
+            region5 = @(x) hypot(slotDx(x),x(:,2)-130) <= 4.5 + boltMargin;
+            region6 = @(x) hypot(slotDx(x),x(:,2)-148) <= 4.5 + boltMargin;
+
+            % Tornillos circumf
+            region7  = @(x) hypot(x(:,1)-145,  x(:,2)-109.5)  <= 4.5 + boltMargin;
+            region8  = @(x) hypot(x(:,1)-145,  x(:,2)-130)    <= 4.5 + boltMargin;
+            region9  = @(x) hypot(x(:,1)-122.5,x(:,2)-119.75) <= 3 + boltMargin;
+            region10 = @(x) hypot(x(:,1)-167.5,x(:,2)-119.75) <= 3 + boltMargin;
+
+            region11 = @(x) x(:,2) <= yMin + baseStripWidth;
+
+            s.isFixed = obj.computeFixedVolumeDomain(...
+                @(x) region1(x) | region2(x) | region3(x) | region4(x) ...
+                   | region5(x) | region6(x) | region7(x) | region8(x) ...
+                   | region9(x) | region10(x) | region11(x));
             
             ls     = DesignVariable.create(s);
             obj.designVariable = ls;
@@ -223,9 +243,9 @@ classdef TopOpt_LevelSet_Chair< handle
             s.primalUpdater  = obj.primalUpdater;
             s.delta          = 0.0001;
             s.deltaMin       = 0.00005;
-            s.etaStar        = 1;
-            s.etaMax0        = 0.01;
-            s.etaMaxMin      = 0.005;
+            s.etaStar        = 1.2;
+            s.etaMax0        = 0.1;
+            s.etaMaxMin      = 0.05;
             s.gif            = false;
             s.gifName        = 'CadiraGif';
             s.printing       = false;
