@@ -1,5 +1,5 @@
 classdef OptimizationProblemNN < handle
-    
+
     properties (Access = private)
         data
         networkParams
@@ -13,9 +13,7 @@ classdef OptimizationProblemNN < handle
         loss
         regularization
     end
-  
    methods (Access = public)
-
        function obj = OptimizationProblemNN(cParams)
            obj.init(cParams);
            obj.createNetwork();
@@ -26,70 +24,57 @@ classdef OptimizationProblemNN < handle
            obj.createPlotter();
            obj.createOptimizer();
        end
-
        function solve(obj)
            obj.optimizer.compute();
        end
-
        function plotCostFnc(obj)
            obj.optimizer.plotCostFunc();
        end
-
-       function plotBoundary(obj,type) 
+       function plotBoundary(obj,type)
            obj.plotter.plotBoundary(type);
        end
-
        function plotConections(obj)
            obj.plotter.plotNetworkStatus();
        end
-
        function plotConfusionMatrix(obj)
            obj.plotter.drawConfusionMat();
        end
-
        function plotSurface(obj)
            obj.plotter.drawSurfaceResults();
        end
-
        function plotImage(obj,row)
            obj.plotter.image(row);
        end
-       
        function E = computeError(obj,X,Y)
            E = obj.network.forwardprop(X,Y);
        end
-       
        function yOut = computeOutputValues(obj,X)
            yOut = obj.network.computeYOut(X);
        end
-
        function dY = computeGradient(obj,X)
            dY = obj.network.networkJacobian(X);
        end
-
+       function [yOut,dY] = computeOutputValuesAndGradient(obj,X)
+           [yOut,dY] = obj.network.computeYOutAndJacobian(X);
+       end
    end
-
    methods (Access = private)
-
        function init(obj,cParams)
            obj.data            = cParams.data;
            obj.networkParams   = cParams.networkParams;
-           obj.optimizerParams = cParams.optimizerParams; 
+           obj.optimizerParams = cParams.optimizerParams;
            obj.costParams      = cParams.costParams;
-       end  
-
+       end
        function createNetwork(obj)
            s      = obj.networkParams;
            s.data = obj.data;
            n  = Network(s);
            obj.network = n;
        end
-
        function createDesignVariable(obj)
            dv = obj.network.getLearnableVariables();
            obj.designVariable = dv;
        end
-
        function createLossFunctional(obj)
             s.network        = obj.network;
             s.designVariable = obj.designVariable;
@@ -98,19 +83,16 @@ classdef OptimizationProblemNN < handle
             l = LossFunctional(s);
             obj.loss = l;
         end
-
         function createRegularizationFunctional(obj)
             s.designVariable = obj.designVariable;
             r = Sh_Func_L2norm(s);
             obj.regularization = r;
         end
-
        function createCost(obj)
            s.shapeFunctions = {obj.loss, obj.regularization};
            s.weights = [1, obj.costParams.lambda];
            obj.costFunc = CostNN(s);
        end
-
        function createOptimizer(obj)
            s             = obj.optimizerParams;
            s.costFunc    = obj.costFunc;
@@ -125,14 +107,11 @@ classdef OptimizationProblemNN < handle
            op = Trainer.create(s);
            obj.optimizer = op;
        end
-
        function createPlotter(obj)
            s.network   = obj.network;
            s.data      = obj.data;
            s.costfunc  = obj.costFunc;
            obj.plotter = PlotterNN(s);
        end
-         
    end
-
 end

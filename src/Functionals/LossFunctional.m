@@ -45,9 +45,18 @@ classdef LossFunctional < handle
         function testError = getTestError(obj)
             Xtest = obj.data.Xtest;
             Ytest = obj.data.Ytest;
-            [~,Ypred] = max(obj.network.computeLastH(Xtest), [], 2);
-            [~,Ytarget]   = max(Ytest,[],2);
-            testError = mean(Ypred ~= Ytarget);
+            % [~,Ypred] = max(obj.network.computeLastH(Xtest), [], 2);
+            % [~,Ytarget]   = max(Ytest,[],2);
+            % testError = mean(Ypred ~= Ytarget);
+            switch obj.costType
+                case 'L2'
+                    Ypred     = obj.network.computeYOut(Xtest);
+                    testError = norm(Ypred-Ytest,'fro')/norm(Ytest,'fro');
+                otherwise
+                    [~,Ypred]   = max(obj.network.computeLastH(Xtest), [], 2);
+                    [~,Ytarget] = max(Ytest,[],2);
+                    testError   = mean(Ypred ~= Ytarget);
+            end
         end
         
     end
@@ -79,9 +88,12 @@ classdef LossFunctional < handle
                     J = mean(c);
                     gc = (yp-y)./(yp.*(1-yp));
                 case 'L2'
-                    c = ((yp-y).^2);
-                    J = sqrt(sum(c, 'all'));
-                    gc = (yp-y);
+                    % c = ((yp-y).^2);
+                    % J = sqrt(sum(c, 'all'));
+                    % gc = (yp-y);
+                    c  = (yOut-y).^2;
+                    J  = 0.5*mean(sum(c,2));
+                    gc = yOut-y;
                 otherwise
                     msg = [type,' is not a valid cost function'];
                     error(msg)

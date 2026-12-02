@@ -57,14 +57,21 @@ classdef Network < handle
 
         function J = networkJacobian(obj,X)
             obj.computeAvalues(X);
-            [W, a, nLy] = obj.backLoopVars();
-        
-            J = eye(size(W{end},2));
-            for k = nLy:-1:2
-                [~,a_der] = obj.actFCN(a{k},k);
-                parDer = W{k-1} * diag(a_der);
-                J = parDer * J;
-            end
+            % [W, a, nLy] = obj.backLoopVars();
+            %
+            % J = eye(size(W{end},2));
+            % for k = nLy:-1:2
+            %     [~,a_der] = obj.actFCN(a{k},k);
+            %     parDer = W{k-1} * diag(a_der);
+            %     J = parDer * J;
+            % end
+            J = obj.computeJacobian();
+        end
+
+        function [yOut,J] = computeYOutAndJacobian(obj,X)
+            obj.computeAvalues(X);
+            yOut = obj.aValues{end};
+            J    = obj.computeJacobian();
         end
 
         function g = computeLastH(obj,X)
@@ -136,6 +143,15 @@ classdef Network < handle
                 a{i} = g;
             end
             obj.aValues = a;
+        end
+
+        function J = computeJacobian(obj)
+            [W, a, nLy] = obj.backLoopVars();
+            J = repmat(eye(size(a{1},2)),1,1,size(a{1},1));
+            for k = 2:nLy
+                [~,a_der] = obj.actFCN(a{k},k);
+                J = pagemtimes(J,W{k-1}).*permute(a_der,[3,2,1]);
+            end
         end
 
         function [g,g_der] = actFCN(obj,z,k)

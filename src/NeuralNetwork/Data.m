@@ -90,10 +90,11 @@ classdef Data < handle
             %f = fullfile('../Datasets/',obj.fileName);
             f = fullfile(obj.fileName);
 
-            % Change: use readmatrix to skip header
-            obj.data = readmatrix(f);
+            
+            % obj.data = readmatrix(f);
+            obj.data = obj.readFile(f);
 
-            % Change: incorporate features to use in cParams vs propmpting
+           
             % user though terminal
             x = obj.data(:, obj.xFeatures);
             y = obj.data(:, obj.yFeatures);
@@ -103,6 +104,16 @@ classdef Data < handle
 
         end
         
+
+        function data = readFile(~,f)
+            [~,~,extension] = fileparts(f);
+            if strcmp(extension,'.mat')
+                d    = load(f,'data');
+                data = d.data;
+            else
+                data = readmatrix(f);
+            end
+        end
 
         function Xful = buildModel(obj)
             x  = obj.X;
@@ -120,23 +131,22 @@ classdef Data < handle
         end
         
         function exponents = generateExponents(obj,targetDeg)
-            % Initialization of parameters
+            
             exponents = [];
             currentExponents = zeros(1, obj.nFeatures);
             initialIndex = 1;
             
-            % Calculation of the possible exponents for the target degree
+           
             exponents = obj.generateExponentsRecursive(targetDeg,initialIndex,currentExponents,exponents);
         end
         
         function exponents = generateExponentsRecursive(obj,targetDeg,currentIndex,currentExponents,exponents)
-            % Assignation of exponents for the base case
+           
             if currentIndex == obj.nFeatures
                 currentExponents(currentIndex) = targetDeg;
                 exponents = [exponents; currentExponents];
             else
-                % Recursion to search for the possibile combinations which
-                % sum the polynomial degree target
+                
                 for i = 0:targetDeg
                     currentExponents(currentIndex) = i;
                     exponents = obj.generateExponentsRecursive(targetDeg - i, currentIndex + 1, currentExponents, exponents);

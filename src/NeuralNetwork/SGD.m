@@ -12,6 +12,13 @@ classdef SGD < Trainer
        svepoch
        fplot
        learningRate  
+       stepType
+       beta1
+       beta2
+       epsilonAdam
+       firstMoment
+       secondMoment
+       nSteps
 
     end
 
@@ -30,6 +37,14 @@ classdef SGD < Trainer
             obj.earlyStop   = obj.MaxEpochs;
             obj.svepoch     = 0;
             obj.lSearchType = 'static';
+            obj.stepType    = 'SGD';
+            if isfield(s,'stepType')
+                obj.stepType = s.stepType;
+            end
+            obj.beta1       = 0.9;
+            obj.beta2       = 0.999;
+            obj.epsilonAdam = 1e-8;
+            obj.nSteps      = 0;
         end
         
         function compute(obj)
@@ -85,8 +100,9 @@ classdef SGD < Trainer
                     
                     KPI.cost  = f;
                     KPI.gnorm = norm(grad,2);
-                    obj.displayIter(iter,funcount,theta,epsilon,state,KPI);
+                    % obj.displayIter(iter,funcount,theta,epsilon,state,KPI);
                 end
+                obj.displayIter(iter,funcount,theta,epsilon,state,KPI);
                 KPI.epoch = KPI.epoch + 1;
                 [KPI.alarm,minTestError] = obj.objectiveFunction.validateES(alarm,minTestError);
             end
@@ -164,7 +180,8 @@ classdef SGD < Trainer
 
         function printValues(obj,epoch,funcount,opt,f,iter)
             formatstr = '%5.0f    %5.0f       %5.0f    %13.6g  %13.6g   %12.3g\n';
-            if mod(iter,20) == 0
+            % if mod(iter,20) == 0
+            if mod(epoch,20) == 1
                 fprintf(['                                                        First-order \n', ...
                     'Epoch Iteration  Func-count       f(x)        Step-size       optimality\n']);
             end
@@ -179,7 +196,26 @@ classdef SGD < Trainer
     
     methods (Access = protected)
         function x = step(obj,x,e,grad)
-            x = x - e*grad;
+            % x = x - e*grad;
+            switch obj.stepType
+                case 'SGD'
+                    x = x - e*grad;
+                case 'Adam'
+                    x = obj.stepAdam(x,e,grad);
+            end
+        end
+
+        function x = stepAdam(obj,x,e,grad)
+            if isempty(obj.firstMoment)
+                obj.firstMoment  = zeros(size(grad));
+                obj.secondMoment = zeros(size(grad));
+            end
+            obj.nSteps       = obj.nSteps + 1;
+            obj.firstMoment  = obj.beta1*obj.firstMoment  + (1-obj.beta1)*grad;
+            obj.secondMoment = obj.beta2*obj.secondMoment + (1-obj.beta2)*grad.^2;
+            mHat = obj.firstMoment/(1-obj.beta1^obj.nSteps);
+            vHat = obj.secondMoment/(1-obj.beta2^obj.nSteps);
+            x    = x - e*mHat./(sqrt(vHat)+obj.epsilonAdam);
         end
     end
 end
