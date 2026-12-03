@@ -40,6 +40,7 @@ classdef OptimizerNullSpace < handle
         gifName
         printing
         printName
+        costHistory
     end
 
     methods (Access = public) 
@@ -66,6 +67,11 @@ classdef OptimizerNullSpace < handle
                 obj.checkConvergence();
                 obj.designVariable.updateOld();
             end
+            obj.recordFinalCost();
+        end
+
+        function J = getCostHistory(obj)
+            J = obj.costHistory;
         end
     end
 
@@ -91,6 +97,7 @@ classdef OptimizerNullSpace < handle
             obj.printing        = cParams.printing;
             obj.printName       = cParams.printName;
             obj.primalUpdater   = cParams.primalUpdater;
+            obj.costHistory     = [];
             obj.dualUpdater     = DualUpdaterNullSpace(cParams);
             obj.createDualVariable();
             obj.initOtherParameters(cParams);
@@ -206,6 +213,7 @@ classdef OptimizerNullSpace < handle
             obj.lineSearchTrials = 0;
             obj.updateDualVariable();
             obj.mOldPrimal = obj.computeMeritFunction();
+            obj.costHistory(end+1,1) = obj.cost.value;
             obj.computeNullSpaceFlow();
             obj.computeRangeSpaceFlow();
             obj.computeMeritGradient();
@@ -326,6 +334,11 @@ classdef OptimizerNullSpace < handle
             J  = obj.cost.value;
             h  = obj.constraint.value;
             mF = J+l'*h;
+        end
+
+        function recordFinalCost(obj)
+            obj.cost.computeFunctionAndGradient(obj.designVariable);
+            obj.costHistory(end+1,1) = obj.cost.value;
         end
 
         function obj = checkConvergence(obj)

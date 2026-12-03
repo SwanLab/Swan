@@ -1,7 +1,5 @@
 classdef PlotterFactory < handle
-
     methods (Access = public, Static)
-
         function plotter = create(designVariable)
             d = designVariable;
             switch d.type
@@ -11,10 +9,11 @@ classdef PlotterFactory < handle
                     plotter          = PlotterDensity(s);
                 case 'LevelSet'
                     s.designVariable = d;
-                    plotter          = PlotterLevelSet(s);   
+                    plotter          = PlotterLevelSet(s);
+                case 'MultiField'
+                    s.designVariable = d;
+                    plotter          = PlotterMultiField(s);
             end
         end
-
     end
-
 end

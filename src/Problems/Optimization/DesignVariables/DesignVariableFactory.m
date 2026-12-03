@@ -1,7 +1,5 @@
 classdef DesignVariableFactory < handle
-
     methods (Access = public, Static)
-        
         function designVar = create(cParams)
             switch cParams.type
                 case 'LevelSet'
@@ -18,10 +16,9 @@ classdef DesignVariableFactory < handle
                     designVar = MultiLevelSet(cParams);
                 case 'Damage'
                     designVar = Damage(cParams);
+                case 'MultiField'
+                    designVar = MultiField(cParams);
             end
         end
-
     end
-
 end
-
