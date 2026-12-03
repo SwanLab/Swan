@@ -18,6 +18,7 @@ classdef TutorialLatticeNN < handle
         stepType
         learningRate
         maxEpochs
+        fvStop
         lambda
     end
 
@@ -72,7 +73,8 @@ classdef TutorialLatticeNN < handle
             obj.OUtype       = 'linear';
             obj.stepType     = 'Adam';
             obj.learningRate = 1e-3;
-            obj.maxEpochs    = 2000;
+            obj.maxEpochs    = 30000;
+            obj.fvStop       = 0;
             obj.lambda       = 0;
         end
 
@@ -98,8 +100,17 @@ classdef TutorialLatticeNN < handle
             rho  = obj.readVariable(d,'rho');
             Z    = LatticeCholeskySurrogate.computeFactors(C,rho);
             data = [X,Z];
+            obj.checkFinite(data);
             save(obj.dataFile,'data');
             fprintf('%d samples, inputs (%s), saved in %s\n',size(data,1),strjoin(obj.inputNames,', '),obj.dataFile);
+        end
+
+        function checkFinite(obj,data)
+            names = [obj.inputNames,{'Z1','Z2','Z3','Z4','Z5','Z6'}];
+            bad   = ~all(isfinite(data),1);
+            if any(bad)
+                error('TutorialLatticeNN:NonFiniteData','Non-finite values in: %s',strjoin(names(bad),', '));
+            end
         end
 
         function X = readInputs(obj,d)
@@ -159,6 +170,7 @@ classdef TutorialLatticeNN < handle
             p.optimizerParams.learningRate = obj.learningRate;
             p.optimizerParams.maxEpochs    = obj.maxEpochs;
             p.optimizerParams.stepType     = obj.stepType;
+            p.optimizerParams.fvStop       = obj.fvStop;
             p.costParams.costType          = 'L2';
             p.costParams.lambda            = obj.lambda;
             obj.problemNN                  = OptimizationProblemNN(p);

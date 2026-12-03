@@ -37,6 +37,9 @@ classdef SGD < Trainer
             obj.earlyStop   = obj.MaxEpochs;
             obj.svepoch     = 0;
             obj.lSearchType = 'static';
+            if isfield(s,'fvStop')
+                obj.fvStop = s.fvStop;
+            end
             obj.stepType    = 'SGD';
             if isfield(s,'stepType')
                 obj.stepType = s.stepType;

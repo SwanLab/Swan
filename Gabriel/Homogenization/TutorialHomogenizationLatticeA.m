@@ -141,6 +141,8 @@ classdef TutorialHomogenizationLatticeA < handle
 
             obj.xiBar = (chi - chiMin)./(chiMax - chiMin);
 
+            obj.xiBar(abs(chiMax - chiMin) < 1e-12) = 0.5;
+
         end
 
         function T = computeTransformation(obj,a)
