@@ -22,9 +22,8 @@ nOpt   = 30;
 cost   = zeros(nOpt,1);
 nCP    = zeros(nOpt,1);
 change = zeros(nOpt,1);
-snaps  = {};
-snapIt = [1 2 3 5 10 15 20 nOpt];
-lambdaCont = 0.5;
+snapIt = [1 2 3 5 nOpt];
+snaps  = {struct('it',0,'rho',chi.fValues,'lambda',0.5,'per',contourLength(mesh,chi0Level(x)))};
 for it = 1:nOpt
     chiOld = chi.fValues;
     evalc('rho = filter.compute(chi,2);');
@@ -36,7 +35,7 @@ for it = 1:nOpt
     fprintf('it %3d | Per = %.5f | CP its = %4d | lambda = %.3f | change = %.2e\n',...
         it,cost(it),nCP(it),lambda,change(it));
     if ismember(it,snapIt)
-        snaps{end+1} = struct('it',it,'rho',rho.fValues,'lambda',lambda); %#ok<SAGROW>
+        snaps{end+1} = struct('it',it,'rho',rho.fValues,'lambda',lambda,'per',cost(it)); %#ok<SAGROW>
     end
 end
 
@@ -45,9 +44,9 @@ perExact = 2*pi*rExact;
 perInit  = contourLength(mesh,chi0Level(x));
 save(fullfile(outDir,'history.mat'),'cost','nCP','change','perExact','perInit','vol0');
 
-fig = figure('Position',[0 0 1400 650]);
+fig = figure('Position',[0 0 1800 330]);
 for i = 1:numel(snaps)
-    subplot(2,4,i);
+    subplot(1,numel(snaps),i);
     sn = snaps{i};
     trisurf(mesh.connec,x(:,1),x(:,2),zeros(size(x,1),1),sn.rho,...
         'EdgeColor','none','FaceColor','interp'); view(2); axis equal tight; hold on
@@ -55,7 +54,7 @@ for i = 1:numel(snaps)
     th = linspace(0,2*pi,200);
     plot3(0.5+rExact*cos(th),0.5+rExact*sin(th),ones(size(th)),'w--','LineWidth',1);
     colormap(gray); caxis([0 1]);
-    title(sprintf('it %d, Per = %.4f',sn.it,cost(sn.it)));
+    title(sprintf('it %d, Per = %.4f',sn.it,sn.per));
 end
 exportgraphics(fig,fullfile(outDir,'iterations.png'),'Resolution',120);
 
