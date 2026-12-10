@@ -15,6 +15,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
         cTheta
         cQ
         cW
+        qExp
         thetaFun
         wFun
         shearFun
@@ -57,6 +58,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             s.cTheta  = NaN;
             s.cQ      = 0;
             s.cW      = 1;
+            s.qExp    = 2;
         end
 
         function [L, w] = triangleQuadrature(n)
@@ -83,6 +85,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             obj.cTheta  = s.cTheta;
             obj.cQ      = s.cQ;
             obj.cW      = s.cW;
+            obj.qExp    = s.qExp;
         end
 
         function createMesh(obj, n)
@@ -125,7 +128,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             else
                 obj.tauTheta = obj.cTheta*obj.h^2/obj.D;
             end
-            tQ = obj.cQ*obj.D/obj.h^2;
+            tQ = obj.cQ*obj.D/obj.h^obj.qExp;
             obj.tauW = obj.cW*obj.h^4/obj.D;
             switch obj.model
                 case 'uncoupled'
