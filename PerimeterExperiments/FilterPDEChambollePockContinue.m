@@ -20,10 +20,11 @@ classdef FilterPDEChambollePockContinue < handle
         tol
         MassRho
         MassSigma
+        metric
     end
 
-    properties (Access = private)
-
+    properties (GetAccess = public, SetAccess = private)
+        nIterCP
     end
 
     methods (Access = public)
@@ -73,6 +74,19 @@ classdef FilterPDEChambollePockContinue < handle
            R = [cosd(gamma),-sind(gamma)
                sind(gamma), cosd(gamma)];
            obj.CGlobal = R*CAnisotropic*R';
+           obj.metric = 'Segment';
+           if isfield(cParams,'metric')
+               obj.metric = cParams.metric;
+           end
+           if strcmp(obj.metric,'Isotropic')
+               obj.CGlobal = eye(2);
+           end
+           if isfield(cParams,'tol')
+               obj.tol = cParams.tol;
+           end
+           if isfield(cParams,'epsilon')
+               obj.epsilon = cParams.epsilon;
+           end
            rhoN = LagrangianFunction.create(obj.mesh,1,'P1');
            obj.MassRho = IntegrateLHS(@(u,v) DP(v,u),rhoN,rhoN,obj.mesh,'Domain');
         end
@@ -114,8 +128,12 @@ classdef FilterPDEChambollePockContinue < handle
         function  createProximals(obj)
             %proxF = @(z)  proximalDroplet(z,tauF,k,alpha,ep);
             epsF    = obj.epsilon;%;1; 
-            %obj.proxF = @(z)  obj.proxEllipse(z,obj.tauF,epsF,obj.mesh);           
-            obj.proxF = @(z)  obj.proxSegment(z,obj.tauF,epsF,obj.mesh);           
+            switch obj.metric
+                case 'Isotropic'
+                    obj.proxF = @(z)  obj.proxEllipse(z,obj.tauF,epsF,obj.mesh);
+                otherwise
+                    obj.proxF = @(z)  obj.proxSegment(z,obj.tauF,epsF,obj.mesh);
+            end
             tauGEps   = obj.tauG;%/obj.epsilon^2;
             obj.proxG = @(rho,chi) obj.proximalL2Distance(rho,chi,tauGEps);
         end          
@@ -140,6 +158,7 @@ classdef FilterPDEChambollePockContinue < handle
                 error(iter) = stopCrit;
                 iter = iter+1
             end
+            obj.nIterCP = iter-1;
            % plot(log10(error))
            % plot(u)
            % plot(obj.rhoExact)

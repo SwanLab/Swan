@@ -1,0 +1,234 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{newtxtext,newtxmath}
+\usepackage{amsmath,bm}
+\usepackage{graphicx,booktabs,xcolor,enumitem,hyperref}
+\definecolor{skyblue}{RGB}{0,154,205}
+\hypersetup{colorlinks,linkcolor=skyblue,urlcolor=skyblue,citecolor=skyblue}
+\newcommand{\qhead}[1]{\textcolor{skyblue}{\textbf{#1}}}
+\newlist{todo}{itemize}{2}
+\setlist[todo]{label=$\square$,leftmargin=1.6em,itemsep=2pt}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\Per}{\mathrm{Per}}
+\newcommand{\TV}{\mathrm{TV}}
+\newcommand{\prox}{\mathrm{prox}}
+\renewcommand{\div}{\operatorname{div}}
+\setlength{\emergencystretch}{3em}
+
+\title{Anisotropic perimeter minimization with Chambolle--Pock in Swan\\[2pt]
+\large Theory and work plan}
+\author{Notes for Jules}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We want to compute sets of prescribed area that minimize an anisotropic perimeter, using a thresholding scheme whose inner step is solved with the primal--dual algorithm of Chambolle and Pock on P1/P0 finite elements in Swan. The exact answer is known (the Wulff shape), so every example can be verified. This note explains the theory from scratch, maps it onto the existing code, reports a first isotropic test, and lists the work: four examples (circle, ellipse, segment, droplet) and, as the final goal, a solver that scales to fine 2D and 3D meshes.
+\end{abstract}
+
+\section{The problem and its exact solution}
+
+\qhead{Anisotropic perimeter.} Let $\Omega=(0,1)^2$ and $E\subset\Omega$ a set with outward unit normal $\nu$. Given a convex, positively 1-homogeneous function $\varphi:\R^2\to[0,\infty)$ (a possibly non-symmetric norm), the anisotropic perimeter is
+\begin{equation}
+\Per_\varphi(E)=\int_{\partial E}\varphi(\nu)\dd s .
+\end{equation}
+For $\varphi(\nu)=|\nu|$ it is the usual length of $\partial E$. A different $\varphi$ makes some boundary orientations cheaper than others.
+
+\qhead{Wulff shape.} Every such $\varphi$ is the support function of a convex set $W$,
+\begin{equation}
+\varphi(p)=\max_{\sigma\in W}\sigma\cdot p,\qquad W=\{x:\ x\cdot\nu\le\varphi(\nu)\ \ \forall\nu\},
+\end{equation}
+called the Wulff shape. The gauge of $W$, $\varphi^\circ(\sigma)=\min\{t\ge0:\sigma\in tW\}$, is the dual norm, and $W=\{\varphi^\circ\le1\}$.
+
+\qhead{Wulff theorem.} Among all sets of area $V$ (ignoring $\partial\Omega$), $\Per_\varphi$ is minimized by a translate of the rescaled Wulff shape $rW$, with $r^2|W|=V$ \cite{FonsecaMuller}. Since $x\cdot\nu=\varphi(\nu)$ on $\partial W$, the divergence theorem gives $\Per_\varphi(W)=\int_{\partial W}x\cdot\nu\dd s=2|W|$, hence the optimal value
+\begin{equation}\label{eq:perstar}
+\Per_\varphi^\star(V)=2\sqrt{V\,|W|}.
+\end{equation}
+This is the benchmark for all examples: we know the optimal shape and the optimal perimeter.
+
+\qhead{From sets to functions.} Writing $\chi=\chi_E$, the distributional gradient is $\nabla\chi=-\nu\,\delta_{\partial E}$. The anisotropic total variation
+\begin{equation}
+\TV_\varphi(u)=\int_\Omega\varphi(\nabla u)\dd x=\sup_{\sigma(x)\in W}\int_\Omega\sigma\cdot\nabla u\dd x
+\end{equation}
+therefore satisfies $\TV_\varphi(\chi_E)=\int_{\partial E}\varphi(-\nu)\dd s$. For symmetric $\varphi$ (circle, ellipse) this is $\Per_\varphi(E)$. For non-symmetric $\varphi$ (segment, droplet) the computed optimum is the reflected Wulff shape $-W$. Keep this sign in mind when comparing with the expected shapes.
+
+\qhead{The four anisotropies.} Table~\ref{tab:aniso} lists the examples, with $k$ a unit vector and $p_k=p\cdot k$.
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{@{}llllc@{}}
+\toprule
+Example & $\varphi(p)$ & Wulff shape $W$ & $|W|$ & $\Per^\star$ ($V=1/9$)\\
+\midrule
+Circle & $|p|$ & unit disk & $\pi$ & 1.1816\\
+Ellipse & $\sqrt{p\cdot Ap}$ & $\{x\cdot A^{-1}x\le1\}$ & $\pi\sqrt{\det A}$ & 1.6711\\
+Segment & $a(p_k)_++b(p_k)_-$ & segment $[-b\,k,\,a\,k]$ & $0$ & $0$ (degenerate)\\
+Stadium & $a(p_k)_++b(p_k)_-+\delta|p|$ & segment $\oplus$ disk of radius $\delta$ & $2\delta(a+b)+\pi\delta^2$ & 0.7292\\
+Droplet & $\max(|p|,\ \alpha\,p_k)$ & $\mathrm{conv}(B_1\cup\{\alpha k\})$ & $\pi-\beta+\sqrt{\alpha^2-1}$ & 1.3041\\
+\bottomrule
+\end{tabular}
+\caption{Anisotropies, Wulff shapes and optimal perimeters \eqref{eq:perstar}. Values for $A=R_{30^\circ}\mathrm{diag}(4,1)R_{30^\circ}^T$, stadium $a=b=1$, $\delta=1/4$, droplet $\alpha=2$, with $\beta=\arccos(1/\alpha)$.}
+\label{tab:aniso}
+\end{table}
+
+The pure segment is degenerate. $W$ has zero area, a band parallel to $k$ crossing $\Omega$ has zero perimeter, and the infimum $0$ is attained by many sets. To get a well-posed test, add a small isotropic part: since the support function of a Minkowski sum is the sum of the support functions, $\varphi+\delta|\cdot|$ has as Wulff shape the stadium, i.e.\ the points within distance $\delta$ of the segment. The current code (\texttt{proxSegment}) implements the degenerate case.
+
+The ellipse used in the current code has an axis ratio $\tan 85^\circ\approx11.4$. At $V=1/9$ its long semi-axis is $0.64$, so the Wulff shape does not fit in $\Omega$. Use a milder ratio, e.g.\ the $A$ of Table~\ref{tab:aniso} (axis ratio 2).
+
+\section{Why a thresholding scheme}
+
+\qhead{The convex relaxation fails.} The natural convex problem $\min\{\TV_\varphi(u):0\le u\le1,\ \int u=V\}$ is useless: the constant $u\equiv V/|\Omega|$ is admissible and has $\TV_\varphi=0$. The coarea formula $\TV_\varphi(u)=\int_0^1\Per_\varphi(\{u>s\})\dd s$ explains it, because the volume constraint applies to $u$, not to each level set. The binary constraint has to be imposed explicitly.
+
+\qhead{Thresholding (MBO) scheme.} Alternate a smoothing step that decreases the perimeter with a thresholding step that restores a characteristic function of the right area. Given $\chi^n$:
+\begin{align}
+\rho^{n}&=\arg\min_\rho\ F(\nabla\rho)+\frac1{2\varepsilon}\|\rho-\chi^n\|^2_{L^2},\label{eq:inner}\\
+\chi^{n+1}&=\mathbf 1_{\{\rho^{n}>\lambda\}},\qquad\lambda\ \text{such that}\ |\{\rho^n>\lambda\}|=V.\label{eq:threshold}
+\end{align}
+Step \eqref{eq:threshold} is a scalar bisection. For the original diffusion version see Merriman--Bence--Osher \cite{MBO}, for the volume-preserving threshold Ruuth--Wetton \cite{RuuthWetton}, and for general (anisotropic) kernels Esedo\=glu--Otto \cite{EsedogluOtto}. At convergence, $\chi^{n+1}=\chi^n$ and the set should be close to the Wulff shape.
+
+There are two natural choices for $F$ in \eqref{eq:inner}.
+
+\qhead{Option A, quadratic (current code).} $F(p)=\frac\varepsilon2\varphi(p)^2$. For the circle and the ellipse, \eqref{eq:inner} is linear, $\rho-\varepsilon^2\div(A\nabla\rho)=\chi^n$ (with $A=I$ for the circle), i.e.\ one implicit Euler step of anisotropic diffusion of length $\varepsilon$. This is Swan's PDE filter (up to the definition of its length parameter), which gives a reference solution to verify the Chambolle--Pock solver. For the segment, \eqref{eq:inner} is nonlinear. Whether thresholding the nonlinear quadratic smoothing converges to the Wulff shape of $\varphi$ is not established and is part of the work.
+
+\qhead{Option B, exact total variation (ATW).} $F=\varphi$, i.e.\ $\TV_\varphi$, applied to the signed distance $d^n$ of $\chi^n$ (negative inside) instead of $\chi^n$:
+\begin{equation}\label{eq:atw}
+w^n=\arg\min_w\ \TV_\varphi(w)+\frac1{2h}\|w-d^n\|^2,\qquad \chi^{n+1}=\mathbf 1_{\{w^n<\mu\}},
+\end{equation}
+with $\mu$ fixing the area. Chambolle \cite{Chambolle2004} showed that, with $\mu=0$, $\{w^n<0\}$ is exactly one step of the Almgren--Taylor--Wang implicit scheme for mean curvature flow; anisotropic versions are in \cite{BCCN}. Its advantage for us is that the dual constraint is simply $\sigma\in W$, so the only nonlinear operation is a pointwise projection onto the Wulff shape, which is cheap for all four examples (Section~\ref{sec:prox}).
+
+Recommendation: do the circle and ellipse with both options (A has an exact linear reference), and the stadium and droplet with option B.
+
+\section{Chambolle--Pock}
+
+\qhead{Saddle-point form.} Both inner problems read $\min_\rho F(K\rho)+G(\rho)$ with $K=\nabla$ and $G(\rho)=\frac1{2\varepsilon}\|\rho-f\|^2$ ($f=\chi^n$ in option A, $f=d^n$ and $\varepsilon=h$ in option B). Using $F(p)=\sup_\sigma\ \sigma\cdot p-F^*(\sigma)$ (Fenchel conjugate),
+\begin{equation}
+\min_\rho\max_\sigma\ \langle K\rho,\sigma\rangle-F^*(\sigma)+G(\rho).
+\end{equation}
+Here $\sigma$ is a vector field (the dual variable, a ``calibration'' of the boundary). For option A, $F^*(\sigma)=\frac1{2\varepsilon}\varphi^\circ(\sigma)^2$. For option B, $F^*=\iota_W$, the indicator of $\{\sigma(x)\in W\}$.
+
+\qhead{Proximal maps.} $\prox_{\tau H}(y)=\arg\min_z H(z)+\frac1{2\tau}|z-y|^2$. For a quadratic $H$ it is a linear solve, for an indicator it is a projection.
+
+\qhead{Algorithm \cite{ChambollePock}.} With step sizes $\tau_\sigma,\tau_\rho>0$ and $\theta=1$:
+\begin{align}
+\sigma^{k+1}&=\prox_{\tau_\sigma F^*}\big(\sigma^k+\tau_\sigma K\bar\rho^k\big),\\
+\rho^{k+1}&=\prox_{\tau_\rho G}\big(\rho^k-\tau_\rho K^*\sigma^{k+1}\big)=\frac{\tau_\rho f+\varepsilon(\rho^k-\tau_\rho K^*\sigma^{k+1})}{\tau_\rho+\varepsilon},\\
+\bar\rho^{k+1}&=\rho^{k+1}+\theta(\rho^{k+1}-\rho^k).
+\end{align}
+It converges if $\tau_\sigma\tau_\rho L^2<1$, $L=\|K\|$. Since $G$ is $1/\varepsilon$-strongly convex, the accelerated variant (Algorithm 2 in \cite{ChambollePock}: $\theta_k=1/\sqrt{1+2\tau_\rho^k/\varepsilon}$, $\tau_\rho^{k+1}=\theta_k\tau_\rho^k$, $\tau_\sigma^{k+1}=\tau_\sigma^k/\theta_k$) gives $O(1/k^2)$. In option A, $F^*$ is also strongly convex and linear convergence is possible (Algorithm 3).
+
+\qhead{Stopping criterion.} Use the primal--dual gap, which is computable and vanishes only at the solution:
+\begin{equation}
+\mathcal G(\rho,\sigma)=F(K\rho)+G(\rho)+F^*(\sigma)+G^*(-K^*\sigma)\ \ge0,\qquad G^*(w)=\langle w,f\rangle+\tfrac\varepsilon2\|w\|^2.
+\end{equation}
+The current criterion (relative change of $\rho$ between two iterations) stops after one iteration when warm-started near a fixed point, see Section~\ref{sec:status}.
+
+\section{Finite element discretization}
+
+\qhead{Spaces.} $\rho_h\in V_h$ is P1 (nodal values $\bm\rho\in\R^{N}$), $\sigma_h\in\Sigma_h$ is P0 vector-valued (one vector per element). The gradient of a P1 function is exactly P0, so $K_h=\nabla:V_h\to\Sigma_h$ is exact and is a sparse matrix $\mathbf B\in\R^{2N_e\times N}$ (it depends only on the mesh).
+
+\qhead{Inner products and adjoint.} On $\Sigma_h$ use $\langle\sigma,\tau\rangle=\bm\sigma^T\mathbf D\bm\tau$, with $\mathbf D$ the diagonal of element areas. On $V_h$ use the lumped mass $\mathbf M_L$ (diagonal), so that $\prox_{\tau G}$ is nodewise. The adjoint with respect to these inner products is
+\begin{equation}
+K_h^*\bm\sigma=\mathbf M_L^{-1}\mathbf B^T\mathbf D\bm\sigma,
+\end{equation}
+and $\mathbf B^T\mathbf D\bm\sigma$ is the vector $\big(\int_\Omega\nabla v_i\cdot\sigma_h\big)_i$, i.e.\ minus the weak divergence. No boundary terms appear: the natural (no-flux) boundary condition on $\partial\Omega$ is built in. The norm is $L^2=\lambda_{\max}(\mathbf M_L^{-1}\mathbf B^T\mathbf D\mathbf B)=\lambda_{\max}(\mathbf M_L^{-1}\mathbf K)$, with $\mathbf K$ the P1 stiffness matrix. It scales like $h^{-2}$ and is computed once by a few power iterations.
+
+\qhead{Pointwise operations.} With P0 $\sigma$, $\prox_{\tau_\sigma F^*}$ is applied element by element, and $\prox_{\tau_\rho G}$ node by node. One Chambolle--Pock iteration costs two sparse products ($\mathbf B$ and $\mathbf B^T$) and pointwise work, i.e.\ $O(N)$.
+
+\section{Proximal maps for the four examples}\label{sec:prox}
+
+Write $y$ for the argument, $\tau=\tau_\sigma$, $y_k=y\cdot k$.
+
+\qhead{Option A}, $\prox_{\tau F^*}$ with $F^*=\frac1{2\varepsilon}(\varphi^\circ)^2$.
+\begin{itemize}[itemsep=1pt]
+\item Circle: $\sigma=y/(1+\tau/\varepsilon)$.
+\item Ellipse: $\sigma=(I+\frac\tau\varepsilon A^{-1})^{-1}y$, a $2\times2$ solve (\texttt{proxEllipse}).
+\item Segment: $\sigma=\big(r_a(y_k)_+-r_b(y_k)_-\big)k$, $r_a=(1+\tau/(\varepsilon a^2))^{-1}$, $r_b=(1+\tau/(\varepsilon b^2))^{-1}$ (\texttt{proxSegment}).
+\item Stadium, droplet: no closed form (scalar root finding); prefer option B.
+\end{itemize}
+
+\qhead{Option B}, $\prox_{\tau F^*}=P_W$, the projection onto $W$ (independent of $\tau$).
+\begin{itemize}[itemsep=1pt]
+\item Circle: $P_W(y)=y/\max(1,|y|)$.
+\item Ellipse: $P_W(y)=(I+\mu A^{-1})^{-1}y$, with $\mu\ge0$ the root of $y^T(I+\mu A^{-1})^{-1}A^{-1}(I+\mu A^{-1})^{-1}y=1$ if $y\notin W$ (scalar Newton, or work in the eigenbasis of $A$).
+\item Segment: $P_W(y)=\mathrm{clip}(y_k,-b,a)\,k$.
+\item Stadium: with $s=P_{\rm seg}(y)$, $P_W(y)=s+\delta\,(y-s)/\max(\delta,|y-s|)$.
+\item Droplet: if $y\in W$ return $y$. Otherwise take the closest of the candidates $y/|y|$ (only if $y\cdot k/|y|\le1/\alpha$, i.e.\ on the circular arc), the tip $\alpha k$, and the projections onto the two tangent segments joining $\alpha k$ to the tangency points $\frac1\alpha k\pm\frac{\sqrt{\alpha^2-1}}\alpha k^\perp$.
+\end{itemize}
+A commented \texttt{proximalDroplet} exists in the code; check which problem it is the prox of before using it.
+
+\qhead{Discrete perimeter (the cost).} Evaluate the cost on the zero level set of the P1 function $\rho-\lambda$: in each crossed triangle it is a straight segment of length $\ell_e$, and the outward normal of $\{\rho>\lambda\}$ is $-\nabla\rho_e/|\nabla\rho_e|$. Hence
+\begin{equation}
+\Per_{\varphi,h}=\sum_{e\ \text{crossed}}\ell_e\,\varphi\big(\nabla\rho_e/|\nabla\rho_e|\big),
+\end{equation}
+consistent with the sign convention of Section 1. Compare with \eqref{eq:perstar} computed with the same discrete area, otherwise $\Per_{\varphi,h}$ may fall below $\Per^\star$.
+
+\section{Code map and first result}\label{sec:status}
+
+Branch \texttt{TryingDropletChambollePock} (merged with master), folder \texttt{PerimeterExperiments/}:
+\begin{itemize}[itemsep=1pt]
+\item \texttt{FilterPDEChambollePockContinue.m}: option A solver ($\rho$ P1, $\sigma$ P0, warm start). Options \texttt{s.metric} (\texttt{'Segment'} default, \texttt{'Isotropic'}), \texttt{s.epsilon}, \texttt{s.tol}.
+\item \texttt{FilterPDEChambollePock.m}: older version, verified against Swan's anisotropic PDE filter.
+\item \texttt{PerimeterVolumeChambollePock.m}: original outer driver.
+\item \texttt{IsotropicCircleExample.m}: outer loop \eqref{eq:inner}--\eqref{eq:threshold} with the discrete perimeter, figures in \texttt{Output/IsotropicCircle/}.
+\item \texttt{src/Problems/Filters/NonLinearFilterSegment.m}, \texttt{NonLinearFilterDroplet.m}: fixed-point (non Chambolle--Pock) versions, useful as references.
+\end{itemize}
+
+Known issues: $\prox_{\tau G}$ is nodewise (lumped metric) while $K^*$ uses the consistent mass, so the two halves of the iteration use different inner products (fix: $\mathbf M_L$ in both). The divergence is assembled at every iteration. Steps are fixed at $\tau_\sigma=\tau_\rho=0.1h$ instead of $\tau_\sigma\tau_\rho L^2\approx0.95$.
+
+\qhead{Circle, option A.} $60\times60$ mesh, $\varepsilon=0.1$, start from the centered square of side $1/3$ (Figures~\ref{fig:iter}--\ref{fig:cost}). With inner tolerance $10^{-5}$ the set becomes a circle in 3 iterations and is a fixed point at iteration 5, with $\Per_h=1.1758$ against $2\sqrt{\pi V_h}=1.1820$. Afterwards single nodes flip occasionally, because the inner loop is restarted with one iteration (the stopping criterion issue above). With tolerance $10^{-3}$ the inner solve is too inaccurate, bumps appear on the boundary and the cost oscillates by about $1\%$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/circle_iterations.png}
+\caption{Circle, option A: $\rho^n$ (gray), boundary of $\chi^{n+1}$ (red), exact circle of the same area (white, dashed).}
+\label{fig:iter}
+\end{figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/circle_cost.png}
+\caption{Circle, option A: discrete perimeter per outer iteration (left); relative change of $\chi$ and number of inner Chambolle--Pock iterations (right).}
+\label{fig:cost}
+\end{figure}
+
+\clearpage
+\section{Work plan}
+
+\qhead{Common setup.} $\Omega=(0,1)^2$, initial set the centered square of side $1/3$, structured triangle mesh, $\varepsilon$ a few mesh sizes. For each example report: snapshots of the iterations, discrete perimeter per outer iteration against $\Per^\star$, area of the symmetric difference with the best-placed $\pm rW$, number of inner iterations, and wall time.
+
+\qhead{Solver.}
+\begin{todo}
+\item Rewrite the inner solver on plain arrays: precompute $\mathbf B$, $\mathbf D$, $\mathbf M_L$ once, no assembly inside the loop.
+\item Estimate $L$ by power iteration and set $\tau_\sigma\tau_\rho L^2\approx0.95$; add the accelerated variant.
+\item Replace the stopping criterion by the primal--dual gap; stop the outer loop when $\chi^{n+1}=\chi^n$.
+\item Make $\prox_{\tau_\sigma F^*}$ a pluggable function, so that one solver serves all examples and both options.
+\end{todo}
+
+\qhead{Examples.}
+\begin{todo}
+\item Circle, options A and B; for A, compare the inner solution with Swan's PDE filter.
+\item Ellipse ($A$ of Table~\ref{tab:aniso}), options A and B; check the axis ratio 2 and orientation $30^\circ$.
+\item Segment, option A as in the code, to observe the degeneracy; then stadium ($a=b=1$, $\delta=1/4$) with option B.
+\item Droplet ($\alpha=2$, $k=(1,1)/\sqrt2$) with option B; check that the result is $-W$.
+\end{todo}
+
+\qhead{Scaling (final goal).}
+\begin{todo}
+\item Mesh refinement $h=1/50,\dots,1/800$ with $\varepsilon/h$ fixed and with $\varepsilon$ fixed: perimeter error, inner iterations, time per iteration and total time against $N$.
+\item Target: cost per inner iteration $O(N)$, and an iteration count that does not blow up with $h^{-1}$ (acceleration, warm start, coarse-to-fine initialization).
+\item 3D on tetrahedra: same solver with $\sigma\in\R^3$ per element; sphere, ellipsoid and a 3D droplet (cone over a sphere), with $\Per^\star=3V^{2/3}|W|^{1/3}$.
+\item Short report with tables and figures, and the code merged into \texttt{src/} with a test per example.
+\end{todo}
+
+\begin{thebibliography}{9}\small
+\bibitem{ChambollePock} A.~Chambolle, T.~Pock, A first-order primal-dual algorithm for convex problems with applications to imaging, \emph{J.\ Math.\ Imaging Vision} 40 (2011) 120--145.
+\bibitem{Chambolle2004} A.~Chambolle, An algorithm for mean curvature motion, \emph{Interfaces Free Bound.} 6 (2004) 195--218.
+\bibitem{BCCN} G.~Bellettini, V.~Caselles, A.~Chambolle, M.~Novaga, Crystalline mean curvature flow of convex sets, \emph{Arch.\ Ration.\ Mech.\ Anal.} 179 (2006) 109--152.
+\bibitem{MBO} B.~Merriman, J.~Bence, S.~Osher, Motion of multiple junctions: a level set approach, \emph{J.\ Comput.\ Phys.} 112 (1994) 334--363.
+\bibitem{RuuthWetton} S.~Ruuth, B.~Wetton, A simple scheme for volume-preserving motion by mean curvature, \emph{J.\ Sci.\ Comput.} 19 (2003) 373--384.
+\bibitem{EsedogluOtto} S.~Esedo\=glu, F.~Otto, Threshold dynamics for networks with arbitrary surface tensions, \emph{Comm.\ Pure Appl.\ Math.} 68 (2015) 808--864.
+\bibitem{FonsecaMuller} I.~Fonseca, S.~M\"uller, A uniqueness proof for the Wulff theorem, \emph{Proc.\ Roy.\ Soc.\ Edinburgh A} 119 (1991) 125--136.
+\end{thebibliography}
+
+\end{document}
