@@ -44,17 +44,23 @@ perExact = 2*pi*rExact;
 perInit  = contourLength(mesh,chi0Level(x));
 save(fullfile(outDir,'history.mat'),'cost','nCP','change','perExact','perInit','vol0');
 
-fig = figure('Position',[0 0 1800 330]);
-for i = 1:numel(snaps)
-    subplot(1,numel(snaps),i);
+fig = figure('Position',[0 0 1800 620]);
+nS = numel(snaps);
+th = linspace(0,2*pi,200);
+for i = 1:nS
     sn = snaps{i};
-    trisurf(mesh.connec,x(:,1),x(:,2),zeros(size(x,1),1),sn.rho,...
+    subplot(2,nS,i);
+    trisurf(mesh.connec,x(:,1),x(:,2),zeros(size(x,1),1),double(sn.rho>sn.lambda),...
         'EdgeColor','none','FaceColor','interp'); view(2); axis equal tight; hold on
     tricontourLine(mesh,sn.rho-sn.lambda);
-    th = linspace(0,2*pi,200);
-    plot3(0.5+rExact*cos(th),0.5+rExact*sin(th),ones(size(th)),'w--','LineWidth',1);
+    plot3(0.5+rExact*cos(th),0.5+rExact*sin(th),ones(size(th)),'c--','LineWidth',1);
     colormap(gray); caxis([0 1]);
-    title(sprintf('it %d, Per = %.4f',sn.it,sn.per));
+    title(sprintf('\\chi, it %d, Per = %.4f',sn.it,sn.per));
+    subplot(2,nS,nS+i);
+    trisurf(mesh.connec,x(:,1),x(:,2),zeros(size(x,1),1),sn.rho,...
+        'EdgeColor','none','FaceColor','interp'); view(2); axis equal tight;
+    colormap(gray); caxis([0 1]);
+    title(sprintf('u, it %d',sn.it));
 end
 exportgraphics(fig,fullfile(outDir,'iterations.png'),'Resolution',120);
 
