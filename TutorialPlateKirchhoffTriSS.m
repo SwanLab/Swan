@@ -245,6 +245,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             e.shearStrain = sqrt(obj.tauQ*s(3)/den);
             e.rotation    = sqrt(obj.tauTheta*s(5)/den);
             e.deflection  = sqrt(obj.tauW*s(6)/den);
+            e.wError      = sqrt(s(8)/s(9));
             obj.errors = e;
         end
 
@@ -255,7 +256,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             w  = double(obj.wFun.fValues);
             Q  = double(obj.shearFun.fValues);
             [l, wg] = obj.triangleQuadrature(5);
-            s = zeros(1,7);
+            s = zeros(1,9);
             for e = 1:size(cn,1)
                 nd = cn(e,:);
                 xe = X(nd,:);
@@ -269,14 +270,15 @@ classdef TutorialPlateKirchhoffTriSS < handle
                 for g = 1:numel(wg)
                     lg = l(g,:);
                     xg = lg*xe;
-                    [gE, QE] = obj.exactAt(xg(1), xg(2));
+                    [gE, QE, wE] = obj.exactAt(xg(1), xg(2));
                     qE  = obj.loadValue(xg(1), xg(2));
+                    wh  = lg*w(nd);
                     thh = th(nd,:)'*lg';
                     Qh  = Q(nd,:)'*lg';
                     gh  = thh - gw + obj.gTheta*Qh - obj.gW*obj.loadGradient(xg(1), xg(2));
                     v = [obj.bendingDensity(gE - Gh), obj.bendingDensity(gE), ...
                          sum(gh.^2), sum(QE.^2), sum((QE - Qh).^2), ...
-                         (qE + divQh)^2, qE^2];
+                         (qE + divQh)^2, qE^2, (wE - wh)^2, wE^2];
                     s = s + A2*wg(g)*v;
                 end
             end
@@ -320,7 +322,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
             end
         end
 
-        function [gth, Q] = exactAt(obj, x, y)
+        function [gth, Q, w] = exactAt(obj, x, y)
             q0 = obj.q0;
             sx = sin(pi*x);
             sy = sin(pi*y);
@@ -329,12 +331,14 @@ classdef TutorialPlateKirchhoffTriSS < handle
                     W   = q0/(4*pi^4*obj.D);
                     cx  = cos(pi*x);
                     cy  = cos(pi*y);
+                    w   = W*sx*sy;
                     gth = W*pi^2*[-sx*sy, cx*cy; cx*cy, -sx*sy];
                     Q   = q0/(2*pi)*[cx*sy; sx*cy];
                 case 'clamped'
                     W   = q0/(8*pi^4*obj.D);
                     s2x = sin(2*pi*x);
                     s2y = sin(2*pi*y);
+                    w   = W*sx^2*sy^2;
                     gth = W*pi^2*[2*cos(2*pi*x)*sy^2, s2x*s2y; s2x*s2y, 2*cos(2*pi*y)*sx^2];
                     Q   = -q0/(4*pi)*[(2*cos(2*pi*y) - 1)*s2x; (2*cos(2*pi*x) - 1)*s2y];
             end
