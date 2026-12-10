@@ -58,12 +58,12 @@ This is the benchmark: the optimal shape and the optimal value are known.
 Example & $\varphi(\xi)$ & Wulff shape $W$ & $|W|$ & $\Per^\star$ ($V=1/9$)\\
 \midrule
 Circle & $|\xi|$ & unit disk & $\pi$ & 1.1816\\
-Ellipse & $\|\xi\|_A=\sqrt{\xi\cdot A\xi}$ & $\{\|x\|_{A^{-1}}\le1\}$ & $\pi\sqrt{\det A}$ & 1.6711\\
+Ellipse & $\|\xi\|_A=\sqrt{\xi\cdot A\xi}$ & $\{\|x\|_{A^{-1}}\le1\}$ & $\pi\sqrt{\det A}$ & 1.1816\\
 Segment & $\alpha(\xi\cdot k)_++\beta(\xi\cdot k)_-$ & segment $\{s\,k:\ -\beta\le s\le\alpha\}$ & $0$ & $0$ (degenerate)\\
 Droplet & $\max(|\xi|,\ a\,\xi\cdot k)$ & $\mathrm{conv}(B_1\cup\{a k\})$ & $\pi-\gamma+\sqrt{a^2-1}$ & 1.3041\\
 \bottomrule
 \end{tabular}
-\caption{Anisotropies and optimal perimeters \eqref{eq:perstar}, for $A=R(30^\circ)^T\mathrm{diag}(4,1)R(30^\circ)$, droplet $a=2$, $\gamma=\arccos(1/a)$. $(t)_\pm=\max(0,\pm t)$.}
+\caption{Anisotropies and optimal perimeters \eqref{eq:perstar}, for $A=R(30^\circ)\,\mathrm{diag}(2,\frac12)\,R(30^\circ)^T$ ($\det A=1$, axis ratio 2, long axis at $30^\circ$), droplet $a=2$, $\gamma=\arccos(1/a)$. $(t)_\pm=\max(0,\pm t)$.}
 \label{tab:aniso}
 \end{table}
 
@@ -154,7 +154,7 @@ In practice: $\Delta\sigma=K\bar u^n$, $\sigma^*=\sigma^n+\tau_\sigma\Delta\sigm
 \begin{equation}
 \|K\|=\sup_{u\in\U}\frac{\|\nabla u\|}{\big(\|u\|^2+\eta^2\|\nabla u\|^2\big)^{1/2}}\ \le\ \begin{cases}c/h&\eta=0\ \ (\text{inverse inequality on the mesh}),\\ 1/\eta&\eta>0\ \ (\text{for every mesh}).\end{cases}
 \end{equation}
-For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2$ (e.g.\ $\tau_u=\tau_\sigma\sim h$), and the number of iterations grows like $1/h$. For $\eta>0$ one can take, e.g., $\eta=\varepsilon$ and $\tau_u=\tau_\sigma$ slightly below $\varepsilon$, independent of $h$: the iteration count should not depend on the mesh, at the price of a Helmholtz solve in \eqref{eq:Kstar} and \eqref{eq:proxG} at each iteration. This trade-off is the core of the scaling study.
+For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2$ (e.g.\ $\tau_u=\tau_\sigma\sim h$), and the number of iterations grows like $1/h$. For $\eta>0$ one can take $\eta=\varepsilon$ and $\tau_u=\tau_\sigma=0.95\,\eta$, independent of $h$: the iteration count should not depend on the mesh, at the price of a Helmholtz solve in \eqref{eq:Kstar} and \eqref{eq:proxG} at each iteration, with matrices that are factorized once. On the ellipse problem ($100\times100$, $\varepsilon=0.05$), one inner solve from scratch takes 619 iterations and 84\,s with $\eta=0$, $\tau=0.1h$ (relative error $9\cdot10^{-4}$ against a direct solve of $(\mathbf M+\varepsilon^2\mathbf K_A)u=\mathbf M\chi$), and 23 iterations and 3\,s with $\eta=\varepsilon$ (error $1\cdot10^{-5}$). For $\eta=0$ the computed $\|K\|=8.4/h$, so $\tau=0.1h$ was already close to the largest admissible equal step: the gain comes from the metric, not from tuning $\tau$.
 
 \qhead{Stopping criterion.} Use the primal--dual gap $F(Ku)+G(u)+F^*(\sigma)+G^*(-K^*\sigma)\ge0$, which vanishes only at the solution (computed with the same inner products as the algorithm). The current criterion, the relative change of $u$, stops after one iteration when warm-started near a fixed point.
 
@@ -164,13 +164,14 @@ For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2
 
 Branch \texttt{TryingDropletChambollePock}, folder \texttt{PerimeterExperiments/}:
 \begin{itemize}[itemsep=1pt]
-\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver above ($u$ P1, $\sigma$ P0, warm start, $\eta$ as \texttt{eta}). Options \texttt{s.metric} (\texttt{'Segment'} default, \texttt{'Isotropic'}), \texttt{s.epsilon}, \texttt{s.tol}. Prox: \texttt{proxEllipse}, \texttt{proxSegment}, \texttt{proximalDroplet} (commented, to be checked).
+\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver above ($u$ P1, $\sigma$ P0, warm start, $\eta$ as \texttt{eta}). Options \texttt{s.metric} (\texttt{'Segment'} default, \texttt{'Isotropic'}, \texttt{'Ellipse'} with \texttt{s.A}), \texttt{s.epsilon}, \texttt{s.tol}, \texttt{s.eta} (then $\tau=0.95\eta$), \texttt{s.tau}. Prox: \texttt{proxEllipse}, \texttt{proxSegment}, \texttt{proximalDroplet} (commented, to be checked).
 \item \texttt{FilterPDEChambollePock.m}: older version, verified against Swan's anisotropic PDE filter.
 \item \texttt{PerimeterVolumeChambollePock.m}: original outer driver.
 \item \texttt{IsotropicCircleExample.m}: outer loop \eqref{eq:scheme} with the discrete perimeter; figures in \texttt{Output/IsotropicCircle/}.
+\item \texttt{EllipseExample.m}: same loop with $\eta=\varepsilon$, anisotropic perimeter, $P_\varepsilon(\chi^n)$, axis ratio and angle from the second moments of $\chi$; figures in \texttt{Output/Ellipse/}.
 \item \texttt{src/Problems/Filters/NonLinearFilterSegment.m}, \texttt{NonLinearFilterDroplet.m}: fixed-point versions, useful as references.
 \end{itemize}
-Known issues: with $\eta=0$, $\prox_{\tau_uG}$ is nodewise (lumped) but $K^*$ uses the consistent mass, so the two halves use different inner products; $K^*$ is reassembled at every iteration; steps fixed at $0.1h$.
+Known issues: with $\eta=0$, $\prox_{\tau_uG}$ is nodewise (lumped) but $K^*$ uses the consistent mass, so the two halves use different inner products; $K^*$ is reassembled at every iteration (the matrices are factorized once, but the right-hand side $\int\nabla v\cdot\sigma$ is assembled with Swan's integrators).
 
 \qhead{Circle.} $60\times60$ mesh, $\varepsilon=0.1$, $\eta=0$, start from the centered square of side $1/3$ (Figures~\ref{fig:iter}--\ref{fig:cost}). The cost is the length of the zero level set of the P1 function $u-\lambda$ (one segment per crossed triangle). With inner tolerance $10^{-5}$ the set is a circle after 3 iterations and a fixed point at iteration 5, $\Per_h=1.1758$ against $2\sqrt{\pi V_h}=1.1820$. Afterwards single nodes flip occasionally, because of the stopping criterion. With tolerance $10^{-3}$ the inner solve is too inaccurate, bumps appear and the cost oscillates by about $1\%$.
 
@@ -185,6 +186,35 @@ Known issues: with $\eta=0$, $\prox_{\tau_uG}$ is nodewise (lumped) but $K^*$ us
 \includegraphics[width=\textwidth]{images/circle_cost.png}
 \caption{Circle: discrete perimeter per outer iteration (left); relative change of $\chi$ and inner Chambolle--Pock iterations (right).}
 \label{fig:cost}
+\end{figure}
+
+\qhead{Ellipse.} $A=R(30^\circ)\mathrm{diag}(2,\frac12)R(30^\circ)^T$, $150\times150$ mesh, $\varepsilon=0.05$, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$ (Figures~\ref{fig:elliter}--\ref{fig:ellcost}). The filter has length $\varepsilon\sqrt2\approx0.07$ along the long axis and $\varepsilon/\sqrt2\approx0.035\approx5h$ along the short one, i.e.\ about $0.27$ of each semi-axis of the target ($0.27$ and $0.13$): the kernel has the shape of the Wulff shape. The loop stops at iteration 69 ($\chi$ unchanged three times), with 10--20 inner iterations per outer step, about 5 minutes in total. Final values: $\Per_{\varphi,h}=1.1812$ against $\Per^\star=1.1817$, axis ratio $1.93$ (target 2), angle $30.1^\circ$ (target $30^\circ$), and $P_\varepsilon(\chi^n)$ decreases monotonically.
+
+The axis ratio is the sensitive quantity, because the perimeter is flat near the Wulff shape. It is limited by pinning: near the optimum the boundary moves less than one cell per step, no node flips and the scheme stops. It therefore depends on $\varepsilon/h$:
+\begin{center}\small
+\begin{tabular}{@{}cccccc@{}}
+\toprule
+mesh & $\varepsilon$ & $\varepsilon/h$ & axis ratio & angle & $\Per_{\varphi,h}$ ($\Per^\star$)\\
+\midrule
+$100^2$ & 0.05 & 5 & 1.84 & $30.3^\circ$ & 1.1831 (1.1816)\\
+$150^2$ & 0.05 & 7.5 & 1.93 & $30.1^\circ$ & 1.1812 (1.1817)\\
+$150^2$ & 0.035 & 5.25 & 1.72 & $30.4^\circ$ & 1.1873 (1.1817)\\
+\bottomrule
+\end{tabular}
+\end{center}
+Refining the mesh at fixed $\varepsilon$ helps, reducing $\varepsilon$ at fixed mesh hurts: $\varepsilon/h\gtrsim7$ is needed. This is what Phase 2 must quantify.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/ellipse_iterations.png}
+\caption{Ellipse, iterations 0 (initial square) to 69. Top: set $\chi$ (white), its boundary (red) and the exact Wulff shape of the same area centered at the barycenter (cyan, dashed). Bottom: filtered density $u$.}
+\label{fig:elliter}
+\end{figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/ellipse_cost.png}
+\caption{Ellipse: anisotropic perimeter against $\Per^\star$ (left), regularized energy $P_\varepsilon(\chi^n)$ (center), axis ratio and angle of $\chi$ from its second moments (right).}
+\label{fig:ellcost}
 \end{figure}
 
 \clearpage
@@ -202,10 +232,10 @@ Known issues: with $\eta=0$, $\prox_{\tau_uG}$ is nodewise (lumped) but $K^*$ us
 \item Anisotropic discrete perimeter: on each crossed triangle, segment length times $\varphi(\nabla u_e/|\nabla u_e|)$.
 \end{todo}
 
-\qhead{Phase 1: four cases on one mesh} ($60\times60$, as the circle above). For each: snapshots from the square to the optimal shape, and the perimeter (and $P_\varepsilon$) per outer iteration against $\Per^\star$.
+\qhead{Phase 1: four cases on one mesh} ($150\times150$, $\varepsilon=0.05$, $\eta=\varepsilon$, as the ellipse above). For each: snapshots from the square to the optimal shape, and the perimeter (and $P_\varepsilon$) per outer iteration against $\Per^\star$.
 \begin{todo}
-\item Circle (done with $\eta=0$, Section~\ref{sec:status}); compare the inner solution with Swan's PDE filter.
-\item Ellipse with $A$ of Table~\ref{tab:aniso}; check axis ratio 2 and orientation $30^\circ$.
+\item Circle (done with $\eta=0$ on $60\times60$, Section~\ref{sec:status}); redo with the ellipse parameters.
+\item Ellipse (done, Section~\ref{sec:status}).
 \item Segment as in the code, to observe the degeneracy (perimeter $\to0$, elongated band); then the stadium, which has a proper optimum.
 \item Droplet ($a=2$, $k=(1,1)/\sqrt2$): derive and implement the prox; check that the result is $-W$.
 \end{todo}

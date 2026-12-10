@@ -20,6 +20,9 @@ classdef FilterPDEChambollePockContinue < handle
         tol
         MassRho
         MassSigma
+        StiffRho
+        solverDiv
+        solverProxG
         metric
     end
 
@@ -81,14 +84,34 @@ classdef FilterPDEChambollePockContinue < handle
            if strcmp(obj.metric,'Isotropic')
                obj.CGlobal = eye(2);
            end
+           if strcmp(obj.metric,'Ellipse')
+               obj.CGlobal = cParams.A;
+           end
            if isfield(cParams,'tol')
                obj.tol = cParams.tol;
            end
            if isfield(cParams,'epsilon')
                obj.epsilon = cParams.epsilon;
            end
+           % metric of U: ||u||^2 + eta^2 ||grad u||^2. With eta > 0, ||K|| <= 1/eta on any mesh,
+           % so tauF*tauG < eta^2 gives mesh-independent steps (eta = 0: tau ~ h)
+           if isfield(cParams,'eta')
+               obj.eta = cParams.eta;
+           end
+           if obj.eta > 0
+               obj.tauF = 0.95*obj.eta;
+               obj.tauG = 0.95*obj.eta;
+           end
+           if isfield(cParams,'tau')
+               obj.tauF = cParams.tau;
+               obj.tauG = cParams.tau;
+           end
            rhoN = LagrangianFunction.create(obj.mesh,1,'P1');
-           obj.MassRho = IntegrateLHS(@(u,v) DP(v,u),rhoN,rhoN,obj.mesh,'Domain');
+           obj.MassRho  = IntegrateLHS(@(u,v) DP(v,u),rhoN,rhoN,obj.mesh,'Domain');
+           obj.StiffRho = IntegrateLHS(@(u,v) DP(Grad(v),Grad(u)),rhoN,rhoN,obj.mesh,'Domain');
+           M = obj.MassRho; K = obj.StiffRho; e2 = obj.eta^2;
+           obj.solverDiv   = decomposition(M + e2*K,'chol');
+           obj.solverProxG = decomposition((1+obj.tauG/obj.epsilon)*M + e2*K,'chol');
         end
 
         function rho = computeExactSolution(obj,chi)
@@ -129,7 +152,7 @@ classdef FilterPDEChambollePockContinue < handle
             %proxF = @(z)  proximalDroplet(z,tauF,k,alpha,ep);
             epsF    = obj.epsilon;%;1; 
             switch obj.metric
-                case 'Isotropic'
+                case {'Isotropic','Ellipse'}
                     obj.proxF = @(z)  obj.proxEllipse(z,obj.tauF,epsF,obj.mesh);
                 otherwise
                     obj.proxF = @(z)  obj.proxSegment(z,obj.tauF,epsF,obj.mesh);
@@ -172,30 +195,20 @@ classdef FilterPDEChambollePockContinue < handle
             %K  = IntegrateLHS(@(u,v) (a^2).*DP(Grad(v),Grad(u)),rhoN,rhoN,m,'Domain');
             F = IntegrateRHS(@(v) DP(Grad(v),z),obj.rho0,m,'Domain');
             %LHS = M+K;
-            LHS = obj.MassRho;
-           % LHS = diag(sum(M));
             rhoN = copy(obj.rho0);
-            rhoV = full(LHS\F);
+            rhoV = obj.solverDiv\full(F);
             rhoV = reshape(rhoV,rhoN.ndimf,[])';
             rhoN.setFValues(rhoV);           
         end
         
 
       function s = proxEllipse(obj,z,tau,eps,m)
-            Ainv = inv(obj.CGlobal);%inv([1 0; 0 1]);
-            I = eye(2);
-            %r = eps^2/tau;
- %          dm = obj.createTensorFunction(A+r*I);
-            r = tau/eps;
-            dm = obj.createTensorFunction(r*Ainv+I);
-            s = LagrangianFunction.create(obj.mesh,2,'P0');
-            M  = IntegrateLHS(@(u,v) DP(v,DP(dm,u)),s,s,m,'Domain');
-           % LHS = diag(sum(M));
-            LHS = M;
-            F  = IntegrateRHS(@(v) DP(v,z),s,m,'Domain');
-            sV = full(LHS\F);
-            sV = reshape(sV,s.ndimf,[])';
-            s.setFValues(sV);
+            % prox of F*(sigma) = 1/(2 eps) sigma.A^{-1}.sigma: sigma = (tau/eps A^{-1} + I)^{-1} z,
+            % pointwise after the L2 projection of z onto P0 (A is constant)
+            P = inv(tau/eps*inv(obj.CGlobal) + eye(2));
+            z = project(z,'P0');
+            s = LagrangianFunction.create(m,2,'P0');
+            s.setFValues(z.fValues*P');
       end
 
       function s = proxSegment(obj,z,tau,eps,m)
@@ -249,7 +262,13 @@ classdef FilterPDEChambollePockContinue < handle
             % rhoV = full((K+M)\(F1+F2));
             
 
-            rhoV = (chi.fValues+e/tauG*rho.fValues)/(1+e/tauG);
+            if obj.eta > 0
+                M = obj.MassRho; K = obj.StiffRho;
+                rhs  = (M + obj.eta^2*K)*rho.fValues + tauG/e*(M*chi.fValues);
+                rhoV = obj.solverProxG\rhs;
+            else
+                rhoV = (chi.fValues+e/tauG*rho.fValues)/(1+e/tauG);
+            end
             rhoV = reshape(rhoV,rhoN.ndimf,[])';
             rhoN.setFValues(rhoV);
 
