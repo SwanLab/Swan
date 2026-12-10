@@ -53,21 +53,22 @@ This is the benchmark: the optimal shape and the optimal value are known.
 
 \begin{table}[h]
 \centering\small
-\begin{tabular}{@{}llllc@{}}
+\resizebox{\textwidth}{!}{\begin{tabular}{@{}llllc@{}}
 \toprule
 Example & $\varphi(\xi)$ & Wulff shape $W$ & $|W|$ & $\Per^\star$ ($V=1/9$)\\
 \midrule
 Circle & $|\xi|$ & unit disk & $\pi$ & 1.1816\\
 Ellipse & $\|\xi\|_A=\sqrt{\xi\cdot A\xi}$ & $\{\|x\|_{A^{-1}}\le1\}$ & $\pi\sqrt{\det A}$ & 1.1816\\
 Segment & $\alpha(\xi\cdot k)_++\beta(\xi\cdot k)_-$ & segment $\{s\,k:\ -\beta\le s\le\alpha\}$ & $0$ & $0$ (degenerate)\\
+Segment, reg. & $\big(\alpha^2(\xi\cdot k)_+^2+\beta^2(\xi\cdot k)_-^2+\delta^2|\xi|^2\big)^{1/2}$ & two half-ellipses & $\frac\pi2\delta\big(\sqrt{\alpha^2+\delta^2}+\sqrt{\beta^2+\delta^2}\big)$ & 0.7982\\
 Droplet & $\max(|\xi|,\ a\,\xi\cdot k)$ & $\mathrm{conv}(B_1\cup\{a k\})$ & $\pi-\gamma+\sqrt{a^2-1}$ & 1.3041\\
 \bottomrule
-\end{tabular}
-\caption{Anisotropies and optimal perimeters \eqref{eq:perstar}, for $A=R(30^\circ)\,\mathrm{diag}(2,\frac12)\,R(30^\circ)^T$ ($\det A=1$, axis ratio 2, long axis at $30^\circ$), droplet $a=2$, $\gamma=\arccos(1/a)$. $(t)_\pm=\max(0,\pm t)$.}
+\end{tabular}}
+\caption{Anisotropies and optimal perimeters \eqref{eq:perstar}, for $A=R(30^\circ)\,\mathrm{diag}(2,\frac12)\,R(30^\circ)^T$ ($\det A=1$, axis ratio 2, long axis at $30^\circ$), segment $\alpha=1$, $\beta=\frac12$, regularized with $\delta=\frac12$, droplet $a=2$, $\gamma=\arccos(1/a)$, $k=(1,1)/\sqrt2$. $(t)_\pm=\max(0,\pm t)$.}
 \label{tab:aniso}
 \end{table}
 
-Two remarks on the current code. The segment is degenerate: $|W|=0$, any band parallel to $k$ crossing $\Omega$ has zero perimeter. A well-posed variant is the stadium $\varphi+\delta|\cdot|$, whose Wulff shape is the set of points within $\delta$ of the segment. The ellipse in the code has axis ratio $\tan85^\circ\approx11$ and does not fit in $\Omega$ at $V=1/9$; use a ratio of 2 as in Table~\ref{tab:aniso}.
+Two remarks on the current code. The segment is degenerate: $|W|=0$, any band parallel to $k$ crossing $\Omega$ has zero perimeter. A well-posed variant that keeps $\varphi^2$ piecewise quadratic (so that the prox stays closed-form) adds $\delta^2|\xi|^2$ to $\varphi^2$. On each side of $\xi\cdot k=0$ it is an ellipse norm with matrix $\gamma^2kk^T+\delta^2I$, $\gamma=\alpha$ or $\beta$, so its Wulff shape is the union of the two half-ellipses $\{\sigma\cdot k\gtrless0,\ \sigma^T(\gamma^2kk^T+\delta^2I)^{-1}\sigma\le1\}$, with semi-axes $\sqrt{\gamma^2+\delta^2}$ along $k$ and the common $\delta$ across, glued with a common tangent (checked numerically: its support function equals $\varphi$ to $5\cdot10^{-9}$). The ellipse in the code has axis ratio $\tan85^\circ\approx11$ and does not fit in $\Omega$ at $V=1/9$; use a ratio of 2 as in Table~\ref{tab:aniso}.
 
 \section{Regularized perimeter and thresholding}
 
@@ -139,6 +140,7 @@ followed by the $L^2$ projection onto the discrete space $\X_h$ (exact if $\X_h$
 \begin{equation}
 \prox_{\tau_\sigma F^*}(\sigma^*)=\Big[\frac{(\sigma^*\cdot k)_+}{1+\tau_\sigma/(\varepsilon\alpha^2)}-\frac{(\sigma^*\cdot k)_-}{1+\tau_\sigma/(\varepsilon\beta^2)}\Big]k .
 \end{equation}
+With the regularization $+\frac\varepsilon2\delta^2|\xi|^2$, $F^*$ is finite everywhere and, by Moreau's identity $\prox_{\tau F^*}(y)=y-\tau\prox_{F/\tau}(y/\tau)$, the $k$-component is scaled by $\big(1+\tau_\sigma/(\varepsilon(\gamma^2+\delta^2))\big)^{-1}$ ($\gamma=\alpha$ or $\beta$ by the sign of $\sigma^*\cdot k$) and the orthogonal component by $\big(1+\tau_\sigma/(\varepsilon\delta^2)\big)^{-1}$ (checked against a numerical minimization to $4\cdot10^{-7}$).
 \item \emph{Droplet.} $\varphi^\circ$ is the gauge of $\mathrm{conv}(B_1\cup\{ak\})$, which is piecewise: $|\sigma|$ on the circular part and linear on the two tangent cones. The prox of $\frac1{2\varepsilon}(\varphi^\circ)^2$ is computed region by region (scalar equations). A simpler alternative is the exact (non-squared) version $F=\int\varphi(\xi)$, i.e.\ anisotropic total variation applied to the signed distance of $\chi$, whose dual prox is the projection onto $W$ \cite{Chambolle2004,BCCN}: $\sigma$ if $\sigma\in W$, else the closest of $\sigma/|\sigma|$ (if $\sigma\cdot k\le|\sigma|/a$), the tip $ak$, and the projections onto the two tangent segments.
 \end{itemize}
 
@@ -160,61 +162,102 @@ For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2
 
 \qhead{Discretization.} $\U_h$ is P1 and $\X_h$ is P0, so $K=\nabla$ maps $\U_h$ into $\X_h$ exactly and is a sparse matrix $\mathbf B$ that can be precomputed. With $\mathbf M$ the P1 mass (or lumped), $\mathbf K$ the stiffness, $\mathbf D$ the diagonal of element areas: $K^*\bm\sigma=(\mathbf M+\eta^2\mathbf K)^{-1}\mathbf B^T\mathbf D\bm\sigma$, and \eqref{eq:proxG} is a solve with $\mathbf M+\frac{\eta^2}{1+\tau_u/\varepsilon}\mathbf K$. Both matrices are fixed, so they can be factorized once, or solved by CG with a multigrid preconditioner.
 
-\section{Code map and first result}\label{sec:status}
+\section{Code and results}\label{sec:status}
 
-Branch \texttt{TryingDropletChambollePock}, folder \texttt{PerimeterExperiments/}:
+\qhead{Code.} Branch \texttt{TryingDropletChambollePock}, folder \texttt{PerimeterExperiments/}:
 \begin{itemize}[itemsep=1pt]
-\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver above ($u$ P1, $\sigma$ P0, warm start, $\eta$ as \texttt{eta}). Options \texttt{s.metric} (\texttt{'Segment'} default, \texttt{'Isotropic'}, \texttt{'Ellipse'} with \texttt{s.A}), \texttt{s.epsilon}, \texttt{s.tol}, \texttt{s.eta} (then $\tau=0.95\eta$), \texttt{s.tau}. Prox: \texttt{proxEllipse}, \texttt{proxSegment}, \texttt{proximalDroplet} (commented, to be checked).
-\item \texttt{FilterPDEChambollePock.m}: older version, verified against Swan's anisotropic PDE filter.
-\item \texttt{PerimeterVolumeChambollePock.m}: original outer driver.
-\item \texttt{IsotropicCircleExample.m}: outer loop \eqref{eq:scheme} with the discrete perimeter; figures in \texttt{Output/IsotropicCircle/}.
-\item \texttt{EllipseExample.m}: same loop with $\eta=\varepsilon$, anisotropic perimeter, $P_\varepsilon(\chi^n)$, axis ratio and angle from the second moments of $\chi$; figures in \texttt{Output/Ellipse/}.
+\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver ($u$ P1, $\sigma$ P0, warm start). Options: \texttt{s.metric} = \texttt{'Ellipse'} (with \texttt{s.A}) or \texttt{'Segment'} (with \texttt{s.alpha}, \texttt{s.beta}, \texttt{s.delta}, \texttt{s.k}); \texttt{s.epsilon}; \texttt{s.eta} (then $\tau_u=\tau_\sigma=0.95\eta$, and $\mathbf M+\eta^2\mathbf K$ and the matrix of \eqref{eq:proxG} are factorized once); \texttt{s.tau}; \texttt{s.tol}.
+\item \texttt{PerimeterExample.m}: the outer loop \eqref{eq:scheme} for \texttt{caseName} = \texttt{'Circle'}, \texttt{'Ellipse'}, \texttt{'Segment'}, \texttt{'SegmentReg'}. Records the anisotropic perimeter of $\{u>\lambda\}$ (one segment per crossed triangle, weighted by $\varphi(\nabla u_e/|\nabla u_e|)$), $P_\varepsilon(\chi^n)$, and the shape error $|\chi\,\Delta\,\chi^\star|/V$, with $\chi^\star$ the exact optimal shape of area $V$ placed at the barycenter of $\chi$. Figures in \texttt{Output/<case>/}.
+\item \texttt{PerimeterSweepPlot.m}: collects the sweep in $N$ (Phase 2).
 \item \texttt{src/Problems/Filters/NonLinearFilterSegment.m}, \texttt{NonLinearFilterDroplet.m}: fixed-point versions, useful as references.
 \end{itemize}
-Known issues: with $\eta=0$, $\prox_{\tau_uG}$ is nodewise (lumped) but $K^*$ uses the consistent mass, so the two halves use different inner products; $K^*$ is reassembled at every iteration (the matrices are factorized once, but the right-hand side $\int\nabla v\cdot\sigma$ is assembled with Swan's integrators).
+Known issues: the stopping criterion (relative change of $u$) stops after one iteration when warm-started near a fixed point, which makes single nodes flip and $P_\varepsilon$ increase by up to $1.4\cdot10^{-4}$ (relative) in the last iterations; $\int\nabla v\cdot\sigma$ is reassembled at every iteration with Swan's integrators.
 
-\qhead{Circle.} $60\times60$ mesh, $\varepsilon=0.1$, $\eta=0$, start from the centered square of side $1/3$ (Figures~\ref{fig:iter}--\ref{fig:cost}). The cost is the length of the zero level set of the P1 function $u-\lambda$ (one segment per crossed triangle). With inner tolerance $10^{-5}$ the set is a circle after 3 iterations and a fixed point at iteration 5, $\Per_h=1.1758$ against $2\sqrt{\pi V_h}=1.1820$. Afterwards single nodes flip occasionally, because of the stopping criterion. With tolerance $10^{-3}$ the inner solve is too inaccurate, bumps appear and the cost oscillates by about $1\%$.
+\qhead{Parameters.} $150\times150$ mesh, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$, start from the centered square of side $1/3$, stop when $\chi$ is unchanged three times. $\varepsilon$ is chosen so that the filter has the same relative size in all cases: its lengths ($\varepsilon$ times the semi-axes of $W$) are about $0.27$ of the semi-axes of the optimal shape, and the shortest one is about $5h$. This gives $\varepsilon=0.05$ for the circle and the ellipse, $\varepsilon=0.07$ for the segments.
+
+\qhead{Phase 1 summary.}
+\begin{center}\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+case & outer its & inner/outer & time & $\Per_{\varphi,h}$ & $\Per^\star$ & shape error\\
+\midrule
+Circle & 21 & 6.8 & 1.5 min & 1.1842 & 1.1817 & 0.2\%\\
+Ellipse & 69 & 10.8 & 6.5 min & 1.1812 & 1.1817 & 2.4\%\\
+Segment ($60\times60$) & 15 & 839 & 26 min & 0.5140 & 0 & --\\
+Segment, reg. & 60 & 17.5 & 8.3 min & 0.7986 & 0.7982 & 3.7\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\qhead{Circle} (Figures~\ref{fig:iter}--\ref{fig:cost}). The square becomes a circle in about 6 iterations; perimeter within $0.2\%$ of $\Per^\star$, shape error $0.2\%$.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/circle_iterations.png}
-\caption{Circle, iterations 0 (initial square) to 30. Top: set $\chi$ (white), its boundary (red) and the exact circle of the same area (cyan, dashed). Bottom: filtered density $u$; it stays below 1 inside because the filter length $\varepsilon=0.1$ is comparable to the radius $0.19$.}
+\caption{Circle, iterations 0 (initial square) to 21. Top: set $\chi$ (white), its boundary (red) and the exact optimal shape of the same area (cyan, dashed). Bottom: filtered density $u$; it stays below 1 inside because the filter length is a fraction of the radius.}
 \label{fig:iter}
 \end{figure}
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/circle_cost.png}
-\caption{Circle: discrete perimeter per outer iteration (left); relative change of $\chi$ and inner Chambolle--Pock iterations (right).}
+\caption{Circle: anisotropic perimeter against $\Per^\star$ (left), regularized energy $P_\varepsilon(\chi^n)$ (center), shape error (right).}
 \label{fig:cost}
 \end{figure}
 
-\qhead{Ellipse.} $A=R(30^\circ)\mathrm{diag}(2,\frac12)R(30^\circ)^T$, $150\times150$ mesh, $\varepsilon=0.05$, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$ (Figures~\ref{fig:elliter}--\ref{fig:ellcost}). The filter has length $\varepsilon\sqrt2\approx0.07$ along the long axis and $\varepsilon/\sqrt2\approx0.035\approx5h$ along the short one, i.e.\ about $0.27$ of each semi-axis of the target ($0.27$ and $0.13$): the kernel has the shape of the Wulff shape. The loop stops at iteration 69 ($\chi$ unchanged three times), with 10--20 inner iterations per outer step, about 5 minutes in total. Final values: $\Per_{\varphi,h}=1.1812$ against $\Per^\star=1.1817$, axis ratio $1.93$ (target 2), angle $30.1^\circ$ (target $30^\circ$), and $P_\varepsilon(\chi^n)$ decreases monotonically.
-
-The axis ratio is the sensitive quantity, because the perimeter is flat near the Wulff shape. It is limited by pinning: near the optimum the boundary moves less than one cell per step, no node flips and the scheme stops. It therefore depends on $\varepsilon/h$:
-\begin{center}\small
-\begin{tabular}{@{}cccccc@{}}
-\toprule
-mesh & $\varepsilon$ & $\varepsilon/h$ & axis ratio & angle & $\Per_{\varphi,h}$ ($\Per^\star$)\\
-\midrule
-$100^2$ & 0.05 & 5 & 1.84 & $30.3^\circ$ & 1.1831 (1.1816)\\
-$150^2$ & 0.05 & 7.5 & 1.93 & $30.1^\circ$ & 1.1812 (1.1817)\\
-$150^2$ & 0.035 & 5.25 & 1.72 & $30.4^\circ$ & 1.1873 (1.1817)\\
-\bottomrule
-\end{tabular}
-\end{center}
-Refining the mesh at fixed $\varepsilon$ helps, reducing $\varepsilon$ at fixed mesh hurts: $\varepsilon/h\gtrsim7$ is needed. This is what Phase 2 must quantify.
+\qhead{Ellipse} (Figures~\ref{fig:elliter}--\ref{fig:ellcost}). $A=R(30^\circ)\mathrm{diag}(2,\frac12)R(30^\circ)^T$. Perimeter within $0.04\%$, angle of the long axis $30.1^\circ$ (from the second moments of $\chi$), axis ratio $1.93$ instead of 2, shape error $2.4\%$. The axis ratio is limited by pinning: near the optimum the boundary moves less than one cell per step, no node flips and the scheme stops. On $100^2$ with the same $\varepsilon$ ($\varepsilon/h=5$) the ratio is $1.84$; on $150^2$ with $\varepsilon=0.035$ ($\varepsilon/h=5.25$) it is $1.72$. Phase 2 quantifies this.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/ellipse_iterations.png}
-\caption{Ellipse, iterations 0 (initial square) to 69. Top: set $\chi$ (white), its boundary (red) and the exact Wulff shape of the same area centered at the barycenter (cyan, dashed). Bottom: filtered density $u$.}
+\caption{Ellipse, iterations 0 to 69 (same layout as Figure~\ref{fig:iter}).}
 \label{fig:elliter}
 \end{figure}
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/ellipse_cost.png}
-\caption{Ellipse: anisotropic perimeter against $\Per^\star$ (left), regularized energy $P_\varepsilon(\chi^n)$ (center), axis ratio and angle of $\chi$ from its second moments (right).}
+\caption{Ellipse: perimeter, regularized energy and shape error.}
 \label{fig:ellcost}
+\end{figure}
+
+\qhead{Segment, degenerate} (Figure~\ref{fig:seg}). $\alpha=1$, $\beta=\frac12$, $\delta=0$, $60\times60$, at most 25 outer iterations. The filter only smooths along $k$ (visible in $u$), the corners transverse to $k$ are cut at $45^\circ$ and the perimeter decreases from 0.707 to 0.514, but the scheme stops at a non-optimal set: the infimum is 0, attained by bands parallel to $k$, and there is no optimal shape to converge to. It is also slow (about 800 inner iterations per step): without $\delta$, $F^*$ is not strongly convex across $k$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/segment_iterations.png}
+\caption{Degenerate segment, iterations 0 to 15. Top: $\chi$ and its boundary. Bottom: $u$, smoothed only along $k=(1,1)/\sqrt2$.}
+\label{fig:seg}
+\end{figure}
+
+\qhead{Segment, regularized} (Figures~\ref{fig:segr}--\ref{fig:segrcost}). $\delta=\frac12$. Perimeter within $0.06\%$, shape error $3.7\%$. The computed set matches $-W$ (long half towards $-k$, since $\alpha>\beta$), which confirms the sign convention $\int\varphi(\nabla\chi)=\int_{\partial E}\varphi(-\nu)$.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/segmentreg_iterations.png}
+\caption{Regularized segment, iterations 0 to 60; cyan: exact $-W$ of the same area.}
+\label{fig:segr}
+\end{figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/segmentreg_cost.png}
+\caption{Regularized segment: perimeter, regularized energy and shape error.}
+\label{fig:segrcost}
+\end{figure}
+
+\clearpage
+\qhead{Phase 2: sweep in $N$} (Figure~\ref{fig:sweep}). Circle and ellipse for $nx=50,100,150,200,300$ ($N\approx2.6\cdot10^3$ to $9\cdot10^4$ nodes), with $\varepsilon=0.05$ fixed and with $\varepsilon/h=7.5$ fixed. Times were measured with six runs in parallel and are indicative only.
+\begin{itemize}[itemsep=2pt]
+\item Inner iterations per outer step stay between 5 and 13 for all $N$: with $\eta=\varepsilon$ the inner solver is mesh-independent, as predicted by $\|K\|\le1/\eta$.
+\item The perimeter error is between $0.03\%$ and $1.5\%$ everywhere; it is not a sensitive indicator.
+\item With $\varepsilon$ fixed, the shape error of the ellipse decreases with $N$ (13\%, 5.4\%, 2.4\%, 2.5\%, 1.0\%), because $\varepsilon/h$ grows and pinning weakens.
+\item With $\varepsilon/h$ fixed, it does not decrease (2.1\%, 2.0\%, 2.4\%, 4.4\%, 7.6\%): the pinning level is set by $\varepsilon/h$, and smaller $\varepsilon$ means slower motion per step. Convergence requires $h\ll\varepsilon\ll1$, e.g.\ $\varepsilon\sim h^{1/2}$, to be tested.
+\item The cost grows like $N$ times the number of outer iterations.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/sweep.png}
+\caption{Sweep in the number of nodes $N$: perimeter error, shape error, inner iterations per outer step, total time.}
+\label{fig:sweep}
 \end{figure}
 
 \clearpage
@@ -232,23 +275,22 @@ Refining the mesh at fixed $\varepsilon$ helps, reducing $\varepsilon$ at fixed 
 \item Anisotropic discrete perimeter: on each crossed triangle, segment length times $\varphi(\nabla u_e/|\nabla u_e|)$.
 \end{todo}
 
-\qhead{Phase 1: four cases on one mesh} ($150\times150$, $\varepsilon=0.05$, $\eta=\varepsilon$, as the ellipse above). For each: snapshots from the square to the optimal shape, and the perimeter (and $P_\varepsilon$) per outer iteration against $\Per^\star$.
+\qhead{Phase 1: four cases on one mesh} ($150\times150$, $\eta=\varepsilon$; circle, ellipse and segments done, Section~\ref{sec:status}).
 \begin{todo}
-\item Circle (done with $\eta=0$ on $60\times60$, Section~\ref{sec:status}); redo with the ellipse parameters.
-\item Ellipse (done, Section~\ref{sec:status}).
-\item Segment as in the code, to observe the degeneracy (perimeter $\to0$, elongated band); then the stadium, which has a proper optimum.
 \item Droplet ($a=2$, $k=(1,1)/\sqrt2$): derive and implement the prox; check that the result is $-W$.
+\item Reproduce the circle, ellipse and segment results with your own implementation.
 \end{todo}
 
 \qhead{Phase 2: sweep in $N$.}
 \begin{todo}
-\item Repeat the four cases for $h=1/25,1/50,1/100,1/200,1/400,\dots$, with $\varepsilon/h$ fixed and with $\varepsilon$ fixed.
-\item Plot, against $N$: final perimeter error $|\Per_h-\Per^\star|/\Per^\star$, outer iterations, total inner iterations, wall time.
+\item Circle and ellipse done (Section~\ref{sec:status}); add the regularized segment and the droplet.
+\item Test $\varepsilon\sim h^{1/2}$ (so that $\varepsilon\to0$ and $\varepsilon/h\to\infty$) to get convergence of the shape.
+\item Remove pinning: threshold with a sub-element (interface-reconstructed) volume instead of nodal values.
 \end{todo}
 
 \qhead{Scaling (final goal).}
 \begin{todo}
-\item Within the sweep, $\eta=0$ against $\eta>0$. Expected: inner iterations $\sim1/h$ for $\eta=0$, mesh-independent for $\eta>0$.
+\item Within the sweep, $\eta=0$ against $\eta>0$: inner iterations $\sim1/h$ for $\eta=0$ against mesh-independent for $\eta>0$ (the latter is confirmed).
 \item For $\eta>0$, solve the Helmholtz systems by a factorization computed once, or CG with a multigrid preconditioner; aim at $O(N)$ cost per iteration.
 \item Better metrics on $\U$ (built from $A$ or from the stiffness) to reduce the constant in the iteration count; accelerated variant using the strong convexity of $G$.
 \item 3D on tetrahedra (sphere, ellipsoid, 3D droplet), with $\Per^\star=3V^{2/3}|W|^{1/3}$.

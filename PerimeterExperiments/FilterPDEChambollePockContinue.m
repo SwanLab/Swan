@@ -17,6 +17,7 @@ classdef FilterPDEChambollePockContinue < handle
         CGlobal
         alpha
         beta
+        delta
         tol
         MassRho
         MassSigma
@@ -87,6 +88,12 @@ classdef FilterPDEChambollePockContinue < handle
            if strcmp(obj.metric,'Ellipse')
                obj.CGlobal = cParams.A;
            end
+           % segment anisotropy: psi^2 = alpha^2 (xi.k)_+^2 + beta^2 (xi.k)_-^2 + delta^2 |xi|^2
+           obj.delta = 0;
+           if isfield(cParams,'alpha'), obj.alpha = cParams.alpha; end
+           if isfield(cParams,'beta'),  obj.beta  = cParams.beta;  end
+           if isfield(cParams,'delta'), obj.delta = cParams.delta; end
+           if isfield(cParams,'k'),     obj.k = cParams.k(:)/norm(cParams.k); end
            if isfield(cParams,'tol')
                obj.tol = cParams.tol;
            end
@@ -212,18 +219,18 @@ classdef FilterPDEChambollePockContinue < handle
       end
 
       function s = proxSegment(obj,z,tau,eps,m)
-            a = obj.alpha;
-            b = obj.beta;
-            k = obj.k;
-            %r = eps^2/tau;
- %          dm = obj.createTensorFunction(A+r*I);
-            ra = 1/(tau/(eps*a^2)+1);
-            rb = 1/(tau/(eps*b^2)+1);
-            z = project(z,'P0');
-            sV  = (ra*max(0,z.fValues*k) + rb*min(0,z.fValues*k))*k';
-
-
-            s = LagrangianFunction.create(obj.mesh,2,'P0');
+            % prox of F*, F = eps/2 psi^2, psi^2 = alpha^2 (xi.k)_+^2 + beta^2 (xi.k)_-^2 + delta^2 |xi|^2.
+            % Pointwise: the k-component is scaled by 1/(1+tau/(eps*(gamma^2+delta^2))), gamma = alpha or
+            % beta by its sign, the orthogonal one by 1/(1+tau/(eps*delta^2)) (0 if delta = 0).
+            a = obj.alpha; b = obj.beta; d = obj.delta; k = obj.k;
+            ra = 1/(tau/(eps*(a^2+d^2))+1);
+            rb = 1/(tau/(eps*(b^2+d^2))+1);
+            rp = 0;
+            if d > 0, rp = 1/(tau/(eps*d^2)+1); end
+            z  = project(z,'P0');
+            zk = z.fValues*k;
+            sV = (ra*max(0,zk) + rb*min(0,zk))*k' + rp*(z.fValues - zk*k');
+            s = LagrangianFunction.create(m,2,'P0');
             s.setFValues(sV);
       end
 
