@@ -11,7 +11,6 @@ classdef TutorialPlateKirchhoffTriSS < handle
         D
         q0
         support
-        model
         cTheta
         cQ
         cW
@@ -24,9 +23,6 @@ classdef TutorialPlateKirchhoffTriSS < handle
         tauTheta
         tauQ
         tauW
-        gTheta
-        gW
-        phiConst
     end
 
     methods (Access = public)
@@ -54,10 +50,9 @@ classdef TutorialPlateKirchhoffTriSS < handle
         function s = createDefaultSettings()
             s.nNodes  = 17;
             s.support = 'SS';
-            s.model   = 'uncoupled';
             s.cTheta  = NaN;
             s.cQ      = 0;
-            s.cW      = 1;
+            s.cW      = 10;
             s.qExp    = 2;
         end
 
@@ -81,7 +76,6 @@ classdef TutorialPlateKirchhoffTriSS < handle
 
         function init(obj, s)
             obj.support = s.support;
-            obj.model   = s.model;
             obj.cTheta  = s.cTheta;
             obj.cQ      = s.cQ;
             obj.cW      = s.cW;
@@ -128,18 +122,8 @@ classdef TutorialPlateKirchhoffTriSS < handle
             else
                 obj.tauTheta = obj.cTheta*obj.h^2/obj.D;
             end
-            tQ = obj.cQ*obj.D/obj.h^obj.qExp;
+            obj.tauQ = obj.cQ*obj.D/obj.h^obj.qExp;
             obj.tauW = obj.cW*obj.h^4/obj.D;
-            switch obj.model
-                case 'uncoupled'
-                    obj.tauQ   = tQ;
-                    obj.gTheta = 0;
-                    obj.gW     = 0;
-                case 'coupled'
-                    obj.tauQ   = tQ/(1 + obj.tauTheta*tQ);
-                    obj.gTheta = obj.tauTheta;
-                    obj.gW     = obj.tauW;
-            end
         end
 
         function L = computeBubbleEigenvalue(obj)
@@ -171,26 +155,20 @@ classdef TutorialPlateKirchhoffTriSS < handle
             G  = obj.integrateLHS(@(u,v) DP(v,Grad(u)), obj.thetaFun, obj.wFun);
             Kw = obj.integrateLHS(@(u,v) DP(Grad(v),Grad(u)), obj.wFun, obj.wFun);
             Dv = obj.createDivergenceMatrix();
-            [Fq, Fdiv, Fg, Fgw] = obj.createLoadVectors();
+            [Fq, Fdiv] = obj.createLoadVectors();
 
             t = obj.tauQ;
-            k = obj.gTheta;
-            a = 1 - t*k;
             Ktt = Kb(fT,fT) + t*M(fT,fT);
             Ktw = -t*G(fT,fW);
             Kww = t*Kw(fW,fW);
-            KtQ = -a*M(fT,:);
-            KwQ = a*G(:,fW)';
-            KQQ = (t*k^2 - obj.tauTheta)*M - obj.tauW*Dv;
+            KtQ = -M(fT,:);
+            KwQ = G(:,fW)';
+            KQQ = -obj.tauTheta*M - obj.tauW*Dv;
             LHS = [Ktt  Ktw  KtQ;
                    Ktw' Kww  KwQ;
                    KtQ' KwQ' KQQ];
 
-            RHS = [zeros(numel(fT),1); Fq(fW); obj.tauW*Fdiv] ...
-                + t*obj.gW*[Fg(fT); -Fgw(fW); k*Fg];
-
-            [qq, gqq] = obj.loadIntegrals();
-            obj.phiConst = t/2*obj.gW^2*gqq - obj.tauW/2*qq;
+            RHS = [zeros(numel(fT),1); Fq(fW); obj.tauW*Fdiv];
         end
 
         function K = createBendingMatrix(obj)
@@ -208,14 +186,11 @@ classdef TutorialPlateKirchhoffTriSS < handle
             K  = obj.integrateLHS(f, obj.shearFun, obj.shearFun);
         end
 
-        function [Fq, Fdiv, Fg, Fgw] = createLoadVectors(obj)
+        function [Fq, Fdiv] = createLoadVectors(obj)
             Id   = ConstantFunction.create(eye(2), obj.mesh);
             q    = AnalyticalFunction.create(@(x) obj.loadValue(x(1,:,:),x(2,:,:)), obj.mesh);
-            gq   = AnalyticalFunction.create(@(x) obj.loadGradient(x(1,:,:),x(2,:,:)), obj.mesh);
             Fq   = obj.integrateRHS(@(v) q.*v, obj.wFun);
             Fdiv = obj.integrateRHS(@(v) q.*DDP(SymGrad(v),Id), obj.shearFun);
-            Fg   = obj.integrateRHS(@(v) DP(gq,v), obj.thetaFun);
-            Fgw  = obj.integrateRHS(@(v) DP(gq,Grad(v)), obj.wFun);
         end
 
         function K = integrateLHS(obj, f, test, trial)
@@ -278,7 +253,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
                     wh  = lg*w(nd);
                     thh = th(nd,:)'*lg';
                     Qh  = Q(nd,:)'*lg';
-                    gh  = thh - gw + obj.gTheta*Qh - obj.gW*obj.loadGradient(xg(1), xg(2));
+                    gh  = thh - gw;
                     v = [obj.bendingDensity(gE - Gh), obj.bendingDensity(gE), ...
                          sum(gh.^2), sum(QE.^2), sum((QE - Qh).^2), ...
                          (qE + divQh)^2, qE^2, (wE - wh)^2, wE^2];
@@ -300,28 +275,6 @@ classdef TutorialPlateKirchhoffTriSS < handle
                     q = obj.q0*sx.*sy;
                 case 'clamped'
                     q = obj.q0*(8*sx.^2.*sy.^2 - 3*sx.^2 - 3*sy.^2 + 1);
-            end
-        end
-
-        function g = loadGradient(obj, x, y)
-            switch obj.support
-                case 'SS'
-                    g = obj.q0*pi*[cos(pi*x).*sin(pi*y); sin(pi*x).*cos(pi*y)];
-                case 'clamped'
-                    g = obj.q0*pi*[sin(2*pi*x).*(8*sin(pi*y).^2 - 3);
-                                   sin(2*pi*y).*(8*sin(pi*x).^2 - 3)];
-            end
-        end
-
-        function [qq, gqq] = loadIntegrals(obj)
-            q0 = obj.q0;
-            switch obj.support
-                case 'SS'
-                    qq  = q0^2/4;
-                    gqq = q0^2*pi^2/2;
-                case 'clamped'
-                    qq  = 5*q0^2/4;
-                    gqq = 9*pi^2*q0^2;
             end
         end
 
