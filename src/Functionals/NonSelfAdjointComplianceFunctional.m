@@ -12,7 +12,8 @@ classdef NonSelfAdjointComplianceFunctional < handle
     properties (Access = private)
         mesh
         filter
-        material
+        C
+        dC
         stateProblem
     end
 
@@ -20,19 +21,19 @@ classdef NonSelfAdjointComplianceFunctional < handle
         function obj = NonSelfAdjointComplianceFunctional(cParams)
             obj.init(cParams);
             obj.createQuadrature();
-            obj.createAdjointProblem(cParams);
         end
 
         function [J,dJ] = computeFunctionAndGradient(obj,x)
-            xD     = x.obtainDomainFunction();
-            xR     = obj.filterDesignVariable(xD);
-            [C,dC] = obj.computeTensorFunctionAndGradient(xR);
-            uS     = obj.computeStateVariable(C);
-            uA     = obj.computeAdjointVariable(C);
-            J      = obj.computeFunctionValue(C,uS,uA);
-            dJ     = obj.computeGradient(dC{1},uS,uA);
-            dJ     = {obj.filter.compute(dJ,2)};
-            dJVal  = dJ{1}.fValues/obj.value0;
+            xD    = x.obtainDomainFunction();
+            xR    = obj.filterDesignVariable(xD);
+            CxR   = obj.C(xR);
+            dCxR  = obj.dC(xR);
+            uS    = obj.computeStateVariable(CxR);
+            uA    = obj.computeAdjointVariable(CxR);
+            J     = obj.computeFunctionValue(CxR,uS,uA);
+            dJ    = obj.computeGradient(dCxR{1},uS,uA);
+            dJ    = {obj.filter.compute(dJ,2)};
+            dJVal = dJ{1}.fValues/obj.value0;
             dJ{1}.setFValues(dJVal);
         end
     end
@@ -41,8 +42,10 @@ classdef NonSelfAdjointComplianceFunctional < handle
         function init(obj,cParams)
             obj.mesh         = cParams.mesh;
             obj.filter       = cParams.filter;
-            obj.material     = cParams.material;
+            obj.C            = cParams.C;
+            obj.dC           = cParams.dC;
             obj.stateProblem = cParams.stateProblem;
+            obj.adjointProblem = cParams.adjointProblem;
         end
 
         function createQuadrature(obj)
@@ -56,12 +59,6 @@ classdef NonSelfAdjointComplianceFunctional < handle
             for i = 1:nDesVar
                 xR{i} = obj.filter.compute(x{i},2);
             end
-        end
-
-        function [C,dC] = computeTensorFunctionAndGradient(obj,xR)
-            obj.material.setDesignVariable(xR);
-            C  = obj.material.obtainTensor();
-            dC = obj.material.obtainTensorDerivative();
         end
 
         function u = computeStateVariable(obj,C)
@@ -86,26 +83,6 @@ classdef NonSelfAdjointComplianceFunctional < handle
                 obj.value0 = J;
             end
             J = J/obj.value0;
-        end
-
-        function createAdjointProblem(obj,cParams)
-            file                 = cParams.filename;
-            [fAdj, fAdj2]        = Preprocess.getBC_adjoint(file, obj.mesh);
-            a.fileName           = file;
-            s                    = FemDataContainer(a);
-            s.bc.pointload       = fAdj;
-            s.newBC.pointloadFun = fAdj2;
-            bcAdj = obj.getAdjointBoundaryConditions(fAdj2);
-            s.boundaryConditions.tractionFun   = bcAdj.tractionFun;
-            obj.adjointProblem = PhysicalProblem.create(s);
-        end
-        
-        function bc = getAdjointBoundaryConditions(obj, fAdj2)
-            a.mesh         = obj.mesh;
-            a.pointloadFun = fAdj2;
-            a.dirichletFun = [];
-            a.periodicFun  = [];
-            bc             = BoundaryConditions(a);
         end
     end
 

@@ -72,6 +72,8 @@ classdef BoundaryConditionsCreator < handle
                     obj.createBoundaryConditions = @obj.createForceBendingConditions;
                 case 'DisplacementBending'
                     obj.createBoundaryConditions = @obj.createDisplacementBendingConditions;
+                case 'DisplacementHidrostatic'
+                    obj.createBoundaryConditions = @obj.createDisplacementHidrostaticConditions;
             end
         end
 
@@ -84,18 +86,18 @@ classdef BoundaryConditionsCreator < handle
 
             isRight = @(coor)  abs(coor(:,1)-max(coor(:,1))) < 1e-12;
             sDir.domain    = @(coor) isRight(coor);
-            sDir.direction = [2];
-            sDir.value     = 0;
+            sDir.direction = [1];
+            sDir.value     = fVal;
             Dir2 = DirichletCondition(obj.mesh,sDir);
 
             sNeum.domain    = @(coor) isRight(coor);
             sNeum.direction = [1];
-            sNeum.value     = fVal;
+            sNeum.value     = 0;
             Neum1 = TractionLoad(obj.mesh,sNeum,'DIRAC');
             % Remember change bMesh{2} in extWorkFunctional
 
             s.mesh         = obj.mesh;
-            s.dirichletFun = [Dir Dir2];
+            s.dirichletFun = [Dir1 Dir2];
             s.pointloadFun = [Neum1];
             s.periodicFun  = [];
             obj.boundaryConditions = BoundaryConditions(s);
@@ -423,6 +425,38 @@ classdef BoundaryConditionsCreator < handle
 
             s.mesh = obj.mesh;
             s.dirichletFun = [Dir1 Dir2];
+            s.pointloadFun = [];
+            s.periodicFun = [];
+            obj.boundaryConditions = BoundaryConditions(s);
+        end
+
+        function createDisplacementHidrostaticConditions(obj,uVal)
+            isDown = @(coor) abs(coor(:,2) - min(coor(:,2)))  < 1e-12;
+            sDir.domain    = @(coor) isDown(coor);
+            sDir.direction = [2];
+            sDir.value     = 0;
+            Dir1 = DirichletCondition(obj.mesh,sDir);
+
+            isUp = @(coor) abs(coor(:,2) - max(coor(:,2)))  < 1e-12;
+            sDir.domain    = @(coor) isUp(coor);
+            sDir.direction = [2];
+            sDir.value     = uVal;
+            Dir2 = DirichletCondition(obj.mesh,sDir);
+
+            isLeft = @(coor) abs(coor(:,1) - max(coor(:,1)))  < 1e-12;
+            sDir.domain    = @(coor) isLeft(coor);
+            sDir.direction = [1];
+            sDir.value     = uVal;
+            Dir3 = DirichletCondition(obj.mesh,sDir);
+
+            isRight = @(coor) abs(coor(:,1) - min(coor(:,1)))  < 1e-12;
+            sDir.domain    = @(coor) isRight(coor);
+            sDir.direction = [1];
+            sDir.value     = 0;
+            Dir4 = DirichletCondition(obj.mesh,sDir);
+            
+            s.mesh = obj.mesh;
+            s.dirichletFun = [Dir1 Dir2 Dir3 Dir4];
             s.pointloadFun = [];
             s.periodicFun = [];
             obj.boundaryConditions = BoundaryConditions(s);

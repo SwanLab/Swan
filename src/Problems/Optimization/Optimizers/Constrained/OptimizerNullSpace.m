@@ -30,11 +30,11 @@ classdef OptimizerNullSpace < handle
         etaMin
         etaMax
         etaMaxMin
-        lG
         lJ
-        etaNorm
-        etaNormMin
-        gJFlowRatio
+        lG
+        delta
+        deltaMin
+        etaStar
         firstEstimation
         gif
         gifName
@@ -59,10 +59,7 @@ classdef OptimizerNullSpace < handle
             obj.firstEstimation = false;
             while ~obj.hasFinished
                 obj.update();
-                if obj.printing && obj.nIter/10==round(obj.nIter/10)
-                    obj.designVariable.fun.print([obj.printName,'Iter',num2str(obj.nIter/10)]);
-                end
-                obj.obtainGIF();
+                obj.printResults();
                 obj.updateIterInfo();
                 obj.plotVariable();
                 obj.updateMonitoring();
@@ -81,77 +78,22 @@ classdef OptimizerNullSpace < handle
             obj.maxIter         = cParams.maxIter;
             obj.lG              = 0;
             obj.lJ              = 0;
-            obj.gJFlowRatio     = cParams.gJFlowRatio;
+            obj.etaStar         = cParams.etaStar;
             obj.hasConverged    = false;
             obj.nIter           = 0;
             obj.meritOld        = 1e6;
             obj.firstEstimation = true;
-            obj.etaNorm         = cParams.etaNorm;
+            obj.delta           = cParams.delta;
             obj.eta             = 0;
             obj.etaMin          = 1e-6;
-            obj.gif = cParams.gif;
-            obj.gifName = cParams.gifName;
-            obj.printing = cParams.printing;
-            obj.printName = cParams.printName;
+            obj.gif             = cParams.gif;
+            obj.gifName         = cParams.gifName;
+            obj.printing        = cParams.printing;
+            obj.printName       = cParams.printName;
             obj.primalUpdater   = cParams.primalUpdater;
             obj.dualUpdater     = DualUpdaterNullSpace(cParams);
             obj.createDualVariable();
             obj.initOtherParameters(cParams);
-        end
-
-        function obtainGIF(obj)
-            if obj.gif && obj.nIter/10==round(obj.nIter/10)
-                set(0,'DefaultFigureVisible','off');
-                deltaTime = 0.01;
-                m = obj.designVariable.fun.mesh;
-                xmin = min(m.coord(:,1));
-                xmax = max(m.coord(:,1));
-                ymin = min(m.coord(:,2));
-                ymax = max(m.coord(:,2));
-
-                f = obj.designVariable.fun.fValues;
-                switch obj.designVariable.type
-                    case 'LevelSet'
-                        uMesh = obj.designVariable.getUnfittedMesh();
-                        uMesh.compute(f);
-                        gifFig = figure;
-                        uMesh.plotStructureInColor('black');
-                    case 'Density'
-                        p1.mesh    = m;
-                        p1.fValues = f;
-                        p1.order   = 'P1';
-                        RhoNodal   = LagrangianFunction(p1);
-                        q = Quadrature.create(m,0);
-                        xV = q.posgp;
-                        RhoElem = squeeze(RhoNodal.evaluate(xV));
-
-                        gifFig = figure;
-                        axis off
-                        axis equal
-                        axes = gifFig.Children;
-                        patchHandle = patch(axes,'Faces',m.connec,'Vertices',m.coord,...
-                            'EdgeColor','none','LineStyle','none','FaceLighting','none' ,'AmbientStrength', .75);
-                        set(axes,'ALim',[0, 1],'XTick',[],'YTick',[]);
-                        set(patchHandle,'FaceVertexAlphaData',RhoElem,'FaceAlpha','flat');
-                end
-                hold on
-                fig = gifFig;
-                fig.CurrentAxes.XLim = [xmin xmax];
-                fig.CurrentAxes.YLim = [ymin ymax];
-                axis([xmin xmax ymin ymax])
-                gifname = [obj.gifName,'.gif'];
-                set(gca, 'Visible', 'off')
-
-                frame = getframe(fig);
-                [A,map] = rgb2ind(frame.cdata,256);
-                if obj.nIter == 0
-                    imwrite(A,map,gifname,"gif","LoopCount",0,"DelayTime",deltaTime);
-                else
-                    imwrite(A,map,gifname,"gif","WriteMode","append","DelayTime",deltaTime);
-                end
-                close(gifFig);
-                set(0,'DefaultFigureVisible','on');
-            end
         end
 
         function createDualVariable(obj)
@@ -162,9 +104,9 @@ classdef OptimizerNullSpace < handle
         function initOtherParameters(obj,cParams)
             switch class(obj.designVariable)
                 case 'LevelSet'
-                    obj.etaMax     = cParams.etaMax;
+                    obj.etaMax     = cParams.etaMax0;
                     obj.etaMaxMin  = cParams.etaMaxMin;
-                    obj.etaNormMin = cParams.etaNormMin;
+                    obj.deltaMin = cParams.deltaMin;
                 otherwise
                     obj.etaMax = inf;
             end
@@ -198,10 +140,10 @@ classdef OptimizerNullSpace < handle
         end
 
         function updateEtaParameter(obj)
-            vgJ     = obj.gJFlowRatio;
+            eSt     = obj.etaStar;
             l2DxJ   = norm(obj.DxJ);
             l2Dxg   = norm(obj.Dxg);
-            obj.eta = max(min(vgJ*l2DxJ/l2Dxg,obj.etaMax),obj.etaMin);
+            obj.eta = max(min(eSt*l2DxJ/l2Dxg,obj.etaMax),obj.etaMin);
             obj.updateMonitoringMultipliers();
         end
 
@@ -274,6 +216,17 @@ classdef OptimizerNullSpace < handle
             end
         end
 
+        function printResults(obj)
+            if obj.nIter/10==round(obj.nIter/10)
+                if obj.gif
+                    obtainGIF(obj.gifName,obj.designVariable,obj.nIter);
+                end
+                if obj.printing
+                    obj.designVariable.fun.print([obj.printName,'Iter',num2str(obj.nIter/10)]);
+                end
+            end
+        end
+
         function updateDualVariable(obj)
             if obj.nIter == 0
                 lUB = 0;
@@ -342,7 +295,7 @@ classdef OptimizerNullSpace < handle
                     isAlmostOptimal   = obj.primalUpdater.Theta < 0.15;
                     if isAlmostFeasible && isAlmostOptimal
                         obj.etaMax  = max(obj.etaMax/1.05,obj.etaMaxMin);
-                        obj.etaNorm = max(obj.etaNorm/1.1,obj.etaNormMin);
+                        obj.delta = max(obj.delta/1.1,obj.deltaMin);
                     end
                 case 'HAMILTON-JACOBI'
                     obj.etaMax = Inf; % Not verified
@@ -358,10 +311,10 @@ classdef OptimizerNullSpace < handle
                     if obj.nIter == 0
                         etaN = inf;
                     else
-                        etaN = obj.etaNorm;
+                        etaN = obj.delta;
                     end
                 otherwise
-                    etaN = obj.etaNorm;
+                    etaN = obj.delta;
             end
         end
 
