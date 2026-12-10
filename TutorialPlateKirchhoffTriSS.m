@@ -113,8 +113,7 @@ classdef TutorialPlateKirchhoffTriSS < handle
                 case 'SS'
                     fixedTheta = [2*nodes(onX); 2*nodes(onY) - 1];
                 case 'clamped'
-                    b = nodes(onX | onY);
-                    fixedTheta = [2*b - 1; 2*b];
+                    fixedTheta = [2*nodes(onX) - 1; 2*nodes(onY)];
             end
             obj.freeTheta = setdiff(1:obj.thetaFun.nDofs, fixedTheta);
             obj.freeW     = setdiff(1:obj.wFun.nDofs, nodes(onX | onY));
