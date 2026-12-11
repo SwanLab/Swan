@@ -4,7 +4,7 @@
 % for non-symmetric phi), rescaled to the area V.
 %
 % Usage (variables set before running override the defaults):
-%   caseName = 'Circle' | 'Ellipse' | 'Segment' | 'SegmentReg' | 'Droplet';  nx = 150;  eps = 0.05;
+%   caseName = 'Circle' | 'Ellipse' | 'Segment' | 'SegmentReg' | 'Droplet';  nx = 150;  eps = 0.05;  eta = 0 (explicit) or eps;
 %   run('PerimeterExperiments/PerimeterExample.m')
 
 addpath(fileparts(mfilename('fullpath')));
@@ -54,7 +54,9 @@ switch caseName
         Wb  = -[cos(ta) sin(ta); a*k'];                % non-symmetric phi: the optimum is -W
 end
 if ~exist('eps','var') || eps < 1e-3, eps = epsDef; end
+if ~exist('eta','var'), eta = eps; end                 % eta = 0: explicit CP (lumped L2 metric on U)
 tolCP   = 1e-5;
+if eta == 0, tolCP = 1e-7; end                         % same inner accuracy (~5e-6) as eta > 0 with 1e-5
 if ~exist('nOptMax','var'), nOptMax = 300; end
 nStill = 3;                            % stop when chi is unchanged nStill times
 
@@ -68,7 +70,8 @@ chi.setFValues(double(abs(x(:,1)-0.5)<=1/6 & abs(x(:,2)-0.5)<=1/6));
 V    = mL'*chi.fValues;
 
 s.mesh = mesh; s.epsilon = eps; s.tol = tolCP;
-s.eta  = eps;                                          % H1 metric on U: tau = 0.95*eta, mesh-independent
+if exist('linSolver','var'), s.linSolver = linSolver; end   % 'chol' (default) or 'amg' (PCG + AMG)
+s.eta  = eta;                                          % H1 metric on U: tau = 0.95*eta, mesh-independent
 filter = FilterPDEChambollePockContinue(s);
 
 % --- exact solution: |W| and centroid of W from its boundary polygon
@@ -104,10 +107,10 @@ for it = 1:nOptMax
     still = (change(end) == 0)*(still+1);
     if still >= nStill, break; end
 end
-time = toc;
+time = toc; nPCG = filter.nIterPCG;
 nIt  = numel(per)-1;
 fprintf('done: %d outer iterations, %d inner iterations, %.1f s\n',nIt,sum(nCP),time);
-save(fullfile(outDir,'history.mat'),'per','J','nCP','change','err','perStar','V','eps','nx','Lam','U','time','caseName');
+save(fullfile(outDir,'history.mat'),'per','J','nCP','change','err','perStar','V','eps','eta','nx','nPCG','Lam','U','time','caseName');
 
 % --- snapshots: 0, four intermediate, final
 snapIt = unique([0 round(nIt*[0.04 0.12 0.3 0.6]) nIt]);

@@ -156,24 +156,25 @@ In practice: $\Delta\sigma=K\bar u^n$, $\sigma^*=\sigma^n+\tau_\sigma\Delta\sigm
 \begin{equation}
 \|K\|=\sup_{u\in\U}\frac{\|\nabla u\|}{\big(\|u\|^2+\eta^2\|\nabla u\|^2\big)^{1/2}}\ \le\ \begin{cases}c/h&\eta=0\ \ (\text{inverse inequality on the mesh}),\\ 1/\eta&\eta>0\ \ (\text{for every mesh}).\end{cases}
 \end{equation}
-For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2$ (e.g.\ $\tau_u=\tau_\sigma\sim h$), and the number of iterations grows like $1/h$. For $\eta>0$ one can take $\eta=\varepsilon$ and $\tau_u=\tau_\sigma=0.95\,\eta$, independent of $h$: the iteration count should not depend on the mesh, at the price of a Helmholtz solve in \eqref{eq:Kstar} and \eqref{eq:proxG} at each iteration, with matrices that are factorized once. On the ellipse problem ($100\times100$, $\varepsilon=0.05$), one inner solve from scratch takes 619 iterations and 84\,s with $\eta=0$, $\tau=0.1h$ (relative error $9\cdot10^{-4}$ against a direct solve of $(\mathbf M+\varepsilon^2\mathbf K_A)u=\mathbf M\chi$), and 23 iterations and 3\,s with $\eta=\varepsilon$ (error $1\cdot10^{-5}$). For $\eta=0$ the computed $\|K\|=8.4/h$, so $\tau=0.1h$ was already close to the largest admissible equal step: the gain comes from the metric, not from tuning $\tau$.
+For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2$ (e.g.\ $\tau_u=\tau_\sigma\sim h$), and the number of iterations grows like $1/h$. For $\eta>0$ one can take $\eta=\varepsilon$ and $\tau_u=\tau_\sigma=0.95\,\eta$, independent of $h$: the iteration count should not depend on the mesh, at the price of a Helmholtz solve in \eqref{eq:Kstar} and \eqref{eq:proxG} at each iteration. This is the trade-off: for $\eta=0$ with lumped mass the method is fully explicit (no linear system at all, which is the original point of Chambolle--Pock) but needs $O(1/h)$ iterations; for $\eta>0$ the iteration count is mesh-independent but each iteration solves two fixed SPD systems, either with a Cholesky factorization computed once or inexactly with a few CG iterations preconditioned by multigrid. The three options are compared in Section~\ref{sec:solvers}.
 
 \qhead{Stopping criterion.} Use the primal--dual gap $F(Ku)+G(u)+F^*(\sigma)+G^*(-K^*\sigma)\ge0$, which vanishes only at the solution (computed with the same inner products as the algorithm). The current criterion, the relative change of $u$, stops after one iteration when warm-started near a fixed point.
 
-\qhead{Discretization.} $\U_h$ is P1 and $\X_h$ is P0, so $K=\nabla$ maps $\U_h$ into $\X_h$ exactly and is a sparse matrix $\mathbf B$ that can be precomputed. With $\mathbf M$ the P1 mass (or lumped), $\mathbf K$ the stiffness, $\mathbf D$ the diagonal of element areas: $K^*\bm\sigma=(\mathbf M+\eta^2\mathbf K)^{-1}\mathbf B^T\mathbf D\bm\sigma$, and \eqref{eq:proxG} is a solve with $\mathbf M+\frac{\eta^2}{1+\tau_u/\varepsilon}\mathbf K$. Both matrices are fixed, so they can be factorized once, or solved by CG with a multigrid preconditioner.
+\qhead{Discretization.} $\U_h$ is P1 and $\X_h$ is P0, so $K=\nabla$ maps $\U_h$ into $\X_h$ exactly and is a sparse matrix $\mathbf B$ that can be precomputed. With $\mathbf M$ the P1 mass (or lumped), $\mathbf K$ the stiffness, $\mathbf D$ the diagonal of element areas: $K^*\bm\sigma=(\mathbf M+\eta^2\mathbf K)^{-1}\mathbf B^T\mathbf D\bm\sigma$, and \eqref{eq:proxG} is a solve with $\mathbf M+\frac{\eta^2}{1+\tau_u/\varepsilon}\mathbf K$. Both matrices are fixed, so they can be factorized once, or solved by CG with a multigrid preconditioner. For $\eta=0$ with lumped mass $\mathbf M_L$, $K^*\bm\sigma=\mathbf M_L^{-1}\mathbf B^T\mathbf D\bm\sigma$ and \eqref{eq:proxG} is nodewise: every step is a sparse matrix--vector product or a diagonal scaling. The step is then $\tau_u=\tau_\sigma=0.95/\|K\|$, with $\|K\|^2=\lambda_{\max}(\mathbf M_L^{-1}\mathbf K)$ computed once by power iteration ($\|K\|\approx8.4/h$ here).
 
 \section{Code and results}\label{sec:status}
 
 \qhead{Code.} Branch \texttt{TryingDropletChambollePock}, folder \texttt{PerimeterExperiments/}:
 \begin{itemize}[itemsep=1pt]
-\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver ($u$ P1, $\sigma$ P0, warm start). Options: \texttt{s.metric} = \texttt{'Ellipse'} (with \texttt{s.A}) \texttt{'Segment'} (with \texttt{s.alpha}, \texttt{s.beta}, \texttt{s.delta}, \texttt{s.k}) or \texttt{'Droplet'} (with \texttt{s.a}, \texttt{s.k}); \texttt{s.epsilon}; \texttt{s.eta} (then $\tau_u=\tau_\sigma=0.95\eta$, and $\mathbf M+\eta^2\mathbf K$ and the matrix of \eqref{eq:proxG} are factorized once); \texttt{s.tau}; \texttt{s.tol}.
-\item \texttt{PerimeterExample.m}: the outer loop \eqref{eq:scheme} for \texttt{caseName} = \texttt{'Circle'}, \texttt{'Ellipse'}, \texttt{'Segment'}, \texttt{'SegmentReg'}, \texttt{'Droplet'}. Records the anisotropic perimeter of $\{u>\lambda\}$ (one segment per crossed triangle, weighted by $\varphi(\nabla u_e/|\nabla u_e|)$), $P_\varepsilon(\chi^n)$, and the shape error $|\chi\,\Delta\,\chi^\star|/V$, with $\chi^\star$ the exact optimal shape of area $V$ placed at the barycenter of $\chi$. Figures in \texttt{Output/<case>/}.
+\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver ($u$ P1, $\sigma$ P0, warm start). Options: \texttt{s.metric} = \texttt{'Ellipse'} (with \texttt{s.A}) \texttt{'Segment'} (with \texttt{s.alpha}, \texttt{s.beta}, \texttt{s.delta}, \texttt{s.k}) or \texttt{'Droplet'} (with \texttt{s.a}, \texttt{s.k}); \texttt{s.epsilon}; \texttt{s.eta}: $0$ for the explicit method ($\tau=0.95/\|K\|$), or $>0$ (then $\tau_u=\tau_\sigma=0.95\eta$); \texttt{s.linSolver} = \texttt{'chol'} (factorized once, default) or \texttt{'amg'} (PCG warm-started at the previous solution, tolerance \texttt{s.linTol}); \texttt{s.tau}; \texttt{s.tol}. The CP loop works on plain arrays with $\mathbf B$ and $\mathbf B^T\mathbf D$ precomputed.
+\item \texttt{AggregationAMG.m}: smoothed-aggregation algebraic multigrid (greedy aggregation on the strength graph, smoothed prolongation, Galerkin coarse operators, symmetric Gauss--Seidel V-cycle) used as PCG preconditioner; it needs only the matrix, so it applies unchanged to unstructured and 3D meshes.
+\item \texttt{PerimeterExample.m}: the outer loop \eqref{eq:scheme} for \texttt{caseName} = \texttt{'Circle'}, \texttt{'Ellipse'}, \texttt{'Segment'}, \texttt{'SegmentReg'}, \texttt{'Droplet'}, with \texttt{eta} and \texttt{linSolver} overridable. Records the anisotropic perimeter of $\{u>\lambda\}$ (one segment per crossed triangle, weighted by $\varphi(\nabla u_e/|\nabla u_e|)$), $P_\varepsilon(\chi^n)$, and the shape error $|\chi\,\Delta\,\chi^\star|/V$, with $\chi^\star$ the exact optimal shape of area $V$ placed at the barycenter of $\chi$. Figures in \texttt{Output/<case>/}.
 \item \texttt{PerimeterSweepPlot.m}: collects the sweep in $N$ (Phase 2).
 \item \texttt{src/Problems/Filters/NonLinearFilterSegment.m}, \texttt{NonLinearFilterDroplet.m}: fixed-point versions, useful as references.
 \end{itemize}
-Known issues: the stopping criterion (relative change of $u$) stops after one iteration when warm-started near a fixed point, which makes single nodes flip and $P_\varepsilon$ increase by up to $1.4\cdot10^{-4}$ (relative) in the last iterations; $\int\nabla v\cdot\sigma$ is reassembled at every iteration with Swan's integrators.
+Known issues: the stopping criterion (relative change of $u$) stops after one iteration when warm-started near a fixed point, which makes single nodes flip and $P_\varepsilon$ increase by up to $1.4\cdot10^{-4}$ (relative) in the last iterations. Since the final set depends on where the boundary gets pinned (see the ellipse), small changes in the inner solver change the shape error by about one percentage point.
 
-\qhead{Parameters.} $150\times150$ mesh, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$, start from the centered square of side $1/3$, stop when $\chi$ is unchanged three times. $\varepsilon$ is chosen so that the filter has the same relative size in all cases: its lengths ($\varepsilon$ times the semi-axes of $W$) are about $0.27$ of the semi-axes of the optimal shape, and the shortest one is about $5h$. This gives $\varepsilon=0.05$ for the circle, the ellipse and the droplet, $\varepsilon=0.07$ for the segments.
+\qhead{Parameters.} $150\times150$ mesh, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$, start from the centered square of side $1/3$, stop when $\chi$ is unchanged three times. Times are for sequential runs on one workstation. $\varepsilon$ is chosen so that the filter has the same relative size in all cases: its lengths ($\varepsilon$ times the semi-axes of $W$) are about $0.27$ of the semi-axes of the optimal shape, and the shortest one is about $5h$. This gives $\varepsilon=0.05$ for the circle, the ellipse and the droplet, $\varepsilon=0.07$ for the segments.
 
 \qhead{Phase 1 summary.}
 \begin{center}\small
@@ -181,13 +182,14 @@ Known issues: the stopping criterion (relative change of $u$) stops after one it
 \toprule
 case & outer its & inner/outer & time & $\Per_{\varphi,h}$ & $\Per^\star$ & shape error\\
 \midrule
-Circle & 21 & 6.8 & 1.5 min & 1.1842 & 1.1817 & 0.2\%\\
-Ellipse & 69 & 10.8 & 6.5 min & 1.1812 & 1.1817 & 2.4\%\\
-Segment ($60\times60$) & 15 & 839 & 26 min & 0.5140 & 0 & --\\
-Segment, reg. & 60 & 17.5 & 8.3 min & 0.7986 & 0.7982 & 3.7\%\\
-Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
+Circle & 30 & 5.8 & 5.5 s & 1.1842 & 1.1817 & 0.2\%\\
+Ellipse & 41 & 12.3 & 12 s & 1.1821 & 1.1817 & 4.0\%\\
+Segment ($60\times60$)$^\dagger$ & 15 & 839 & 26 min & 0.5140 & 0 & --\\
+Segment, reg. & 90 & 15.4 & 30 s & 0.7995 & 0.7982 & 2.9\%\\
+Droplet & 17 & 116 & 47 s & 1.3055 & 1.3041 & 0.9\%\\
 \bottomrule
-\end{tabular}
+\end{tabular}\\[2pt]
+{\footnotesize $\eta=\varepsilon$, Cholesky. $^\dagger$Earlier version of the code (per-iteration cost about 60 times higher).}
 \end{center}
 
 \qhead{Circle} (Figures~\ref{fig:iter}--\ref{fig:cost}). The square becomes a circle in about 6 iterations; perimeter within $0.2\%$ of $\Per^\star$, shape error $0.2\%$.
@@ -195,7 +197,7 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/circle_iterations.png}
-\caption{Circle, iterations 0 (initial square) to 21. Top: set $\chi$ (white), its boundary (red) and the exact optimal shape of the same area (cyan, dashed). Bottom: filtered density $u$; it stays below 1 inside because the filter length is a fraction of the radius.}
+\caption{Circle, iterations 0 (initial square) to 30. Top: set $\chi$ (white), its boundary (red) and the exact optimal shape of the same area (cyan, dashed). Bottom: filtered density $u$; it stays below 1 inside because the filter length is a fraction of the radius.}
 \label{fig:iter}
 \end{figure}
 \begin{figure}[h]
@@ -205,12 +207,12 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \label{fig:cost}
 \end{figure}
 
-\qhead{Ellipse} (Figures~\ref{fig:elliter}--\ref{fig:ellcost}). $A=R(30^\circ)\mathrm{diag}(2,\frac12)R(30^\circ)^T$. Perimeter within $0.04\%$, angle of the long axis $30.1^\circ$ (from the second moments of $\chi$), axis ratio $1.93$ instead of 2, shape error $2.4\%$. The axis ratio is limited by pinning: near the optimum the boundary moves less than one cell per step, no node flips and the scheme stops. On $100^2$ with the same $\varepsilon$ ($\varepsilon/h=5$) the ratio is $1.84$; on $150^2$ with $\varepsilon=0.035$ ($\varepsilon/h=5.25$) it is $1.72$. Phase 2 quantifies this.
+\qhead{Ellipse} (Figures~\ref{fig:elliter}--\ref{fig:ellcost}). $A=R(30^\circ)\mathrm{diag}(2,\frac12)R(30^\circ)^T$. Perimeter within $0.04\%$, angle of the long axis $29.9^\circ$ (from the second moments of $\chi$), axis ratio $1.88$ instead of 2, shape error $4.0\%$ (between $2.4\%$ and $4\%$ depending on the inner solver, Section~\ref{sec:solvers}). The axis ratio is limited by pinning: near the optimum the boundary moves less than one cell per step, no node flips and the scheme stops. With an earlier version, on $100^2$ with the same $\varepsilon$ ($\varepsilon/h=5$) the ratio was $1.84$, and on $150^2$ with $\varepsilon=0.035$ ($\varepsilon/h=5.25$) it was $1.72$. Phase 2 quantifies this.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/ellipse_iterations.png}
-\caption{Ellipse, iterations 0 to 69 (same layout as Figure~\ref{fig:iter}).}
+\caption{Ellipse, iterations 0 to 41 (same layout as Figure~\ref{fig:iter}).}
 \label{fig:elliter}
 \end{figure}
 \begin{figure}[h]
@@ -229,12 +231,12 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \label{fig:seg}
 \end{figure}
 
-\qhead{Segment, regularized} (Figures~\ref{fig:segr}--\ref{fig:segrcost}). $\delta=\frac12$. Perimeter within $0.06\%$, shape error $3.7\%$. The computed set matches $-W$ (long half towards $-k$, since $\alpha>\beta$), which confirms the sign convention $\int\varphi(\nabla\chi)=\int_{\partial E}\varphi(-\nu)$.
+\qhead{Segment, regularized} (Figures~\ref{fig:segr}--\ref{fig:segrcost}). $\delta=\frac12$. Perimeter within $0.16\%$, shape error $2.9\%$. The computed set matches $-W$ (long half towards $-k$, since $\alpha>\beta$), which confirms the sign convention $\int\varphi(\nabla\chi)=\int_{\partial E}\varphi(-\nu)$.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/segmentreg_iterations.png}
-\caption{Regularized segment, iterations 0 to 60; cyan: exact $-W$ of the same area.}
+\caption{Regularized segment, iterations 0 to 90; cyan: exact $-W$ of the same area.}
 \label{fig:segr}
 \end{figure}
 \begin{figure}[h]
@@ -244,12 +246,12 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \label{fig:segrcost}
 \end{figure}
 
-\qhead{Droplet} (Figures~\ref{fig:drop}--\ref{fig:dropcost}). $a=2$, $k=(1,1)/\sqrt2$. The square becomes $-W$ (tip towards $-k$) in about 8 iterations; perimeter within $0.12\%$, shape error $1.0\%$, the best of the non-symmetric cases. The inner solver needs about 130 iterations per step (450 in the first one), against 5--13 for the ellipse: $\varphi^2$ has a kink on the two rays $d_\pm$, so $\nabla F$ is not Lipschitz there and $F^*$ is not strongly convex on the corresponding cone. A smoothed kink, or the alternative above, should bring it back to ellipse-like counts.
+\qhead{Droplet} (Figures~\ref{fig:drop}--\ref{fig:dropcost}). $a=2$, $k=(1,1)/\sqrt2$. The square becomes $-W$ (tip towards $-k$) in about 8 iterations; perimeter within $0.11\%$, shape error $0.9\%$, the best of the non-symmetric cases. The inner solver needs about 115 iterations per step (454 in the first one), against 6--12 for the circle and the ellipse: $\varphi^2$ has a kink on the two rays $d_\pm$, so $\nabla F$ is not Lipschitz there and $F^*$ is not strongly convex on the corresponding cone. Smoothing the kink (replacing $F$ by its Moreau envelope, i.e.\ adding $\frac\mu2|\sigma|^2$ to $F^*$, rescaled so that the round part is unchanged; option \texttt{s.smooth} $=c$) reduces the first inner solve to 61, 37 and 22 iterations for $c=0.5,1,2$, but rounds the tip of $W$ (from $2$ to $1.41$, $1.26$, $1.15$), so it changes the answer and is not used.
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=\textwidth]{images/droplet_iterations.png}
-\caption{Droplet, iterations 0 to 15; cyan: exact $-W$ of the same area.}
+\caption{Droplet, iterations 0 to 17; cyan: exact $-W$ of the same area.}
 \label{fig:drop}
 \end{figure}
 \begin{figure}[h]
@@ -260,7 +262,41 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \end{figure}
 
 \clearpage
-\qhead{Phase 2: sweep in $N$} (Figure~\ref{fig:sweep}). Circle and ellipse for $nx=50,100,150,200,300$ ($N\approx2.6\cdot10^3$ to $9\cdot10^4$ nodes), with $\varepsilon=0.05$ fixed and with $\varepsilon/h=7.5$ fixed. Times were measured with six runs in parallel and are indicative only.
+\qhead{Inner solvers: explicit against $H^1$ metric}\label{sec:solvers} (Table below, Figure~\ref{fig:bench}). Three versions of the same CP iteration: explicit ($\eta=0$, lumped mass, no linear system, inner tolerance $10^{-7}$ to reach the same accuracy), and $\eta=\varepsilon$ with the two Helmholtz systems solved by Cholesky (factorized once) or by PCG with the AMG V-cycle (relative tolerance $10^{-8}$, warm start).
+
+\begin{center}\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+& \multicolumn{3}{c}{explicit, $\eta=0$} & \multicolumn{3}{c}{$\eta=\varepsilon$, Cholesky} & \multicolumn{3}{c}{$\eta=\varepsilon$, PCG+AMG}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}
+case & inner/outer & time & error & inner/outer & time & error & inner/outer & time & error\\
+\midrule
+Circle & 169 & 18 s & 0.8\% & 5.8 & 5.5 s & 0.2\% & 5.5 & 14 s & 0.1\%\\
+Ellipse & 277 & 32 s & 3.6\% & 12.3 & 12 s & 4.0\% & 11.4 & 42 s & 2.9\%\\
+Segment, reg. & 322 & 22 s & 5.5\% & 15.4 & 30 s & 2.9\% & 15.5 & 77 s & 3.6\%\\
+Droplet & 2408 & 240 s & 1.1\% & 116 & 47 s & 0.9\% & 122 & 111 s & 0.9\%\\
+\bottomrule
+\end{tabular}\\[2pt]
+{\footnotesize $150\times150$; error is the shape error; PCG needs 6--7 iterations per solve.}
+\end{center}
+
+For a single inner solve from the square (circle, $\varepsilon=0.05$, $N$ from $2.6\cdot10^3$ to $1.6\cdot10^5$ nodes), Figure~\ref{fig:bench}:
+\begin{itemize}[itemsep=2pt]
+\item Explicit: the CP iterations grow like $1/h$ (156 to 1038), each iteration costs $O(N)$ and is the cheapest by far (no system), so the total grows like $N^{3/2}$. It ties with Cholesky on the coarsest mesh, beats AMG below $N\approx10^4$, and is the slowest from $N\approx4\cdot10^4$ on (5 times slower than Cholesky on $400^2$).
+\item $\eta=\varepsilon$: 17 CP iterations on every mesh. With Cholesky the cost per iteration grows nearly like $N$ in 2D (a nested-dissection factor of a 2D Laplacian is cheap), and it is the fastest option on all meshes tested.
+\item PCG+AMG: 4--5 (tolerance $10^{-6}$) or 6--7.5 ($10^{-8}$) PCG iterations per solve, almost independent of $N$, so the cost is $O(N)$ per CP iteration and $O(N)$ per inner solve. In MATLAB it is 2.5--3 times slower than Cholesky in 2D (constant factor: the V-cycle is interpreted code with triangular smoothers). The point of AMG is 3D and large $N$, where the Cholesky factor fills in like $N^{4/3}$ (memory) and $N^2$ (work), while AMG stays linear.
+\item The CP iterations of the explicit method are about 30 times more than with $\eta=\varepsilon$ on $150^2$ and 60 times on $400^2$; with a faster linear solver (compiled AMG, or Cholesky in 2D) the $H^1$ metric is the scalable choice. The droplet needs about 20 times more inner iterations than the ellipse with either metric, because of the kink.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/innerbench.png}
+\caption{One inner solve against the number of nodes: CP iterations (and PCG iterations per Helmholtz solve for AMG), time per CP iteration, time per inner solve.}
+\label{fig:bench}
+\end{figure}
+
+\clearpage
+\qhead{Phase 2: sweep in $N$} (Figure~\ref{fig:sweep}). Circle and ellipse for $nx=50,100,150,200,300$ ($N\approx2.6\cdot10^3$ to $9\cdot10^4$ nodes), with $\varepsilon=0.05$ fixed and with $\varepsilon/h=7.5$ fixed. Times were measured with an earlier version of the code and six runs in parallel, and are indicative only.
 \begin{itemize}[itemsep=2pt]
 \item Inner iterations per outer step stay between 5 and 13 for all $N$: with $\eta=\varepsilon$ the inner solver is mesh-independent, as predicted by $\|K\|\le1/\eta$.
 \item The perimeter error is between $0.03\%$ and $1.5\%$ everywhere; it is not a sensitive indicator.
@@ -306,8 +342,8 @@ Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 
 \qhead{Scaling (final goal).}
 \begin{todo}
-\item Within the sweep, $\eta=0$ against $\eta>0$: inner iterations $\sim1/h$ for $\eta=0$ against mesh-independent for $\eta>0$ (the latter is confirmed).
-\item For $\eta>0$, solve the Helmholtz systems by a factorization computed once, or CG with a multigrid preconditioner; aim at $O(N)$ cost per iteration.
+\item $\eta=0$ (explicit) against $\eta>0$ (Cholesky, PCG+AMG): done for one inner solve and the four cases (Section~\ref{sec:solvers}); repeat within the outer sweep in $N$.
+\item Faster AMG (compiled smoother, or an existing AMG library) and looser, adaptive PCG tolerances (inexact CP); 3D comparison against Cholesky.
 \item Better metrics on $\U$ (built from $A$ or from the stiffness) to reduce the constant in the iteration count; accelerated variant using the strong convexity of $G$.
 \item 3D on tetrahedra (sphere, ellipsoid, 3D droplet), with $\Per^\star=3V^{2/3}|W|^{1/3}$.
 \item Extensions: level-set version, and compliance $C(u)$ added to $G$ (or $F$).
