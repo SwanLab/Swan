@@ -18,6 +18,7 @@ classdef FilterPDEChambollePockContinue < handle
         alpha
         beta
         delta
+        aDrop
         tol
         MassRho
         MassSigma
@@ -94,6 +95,9 @@ classdef FilterPDEChambollePockContinue < handle
            if isfield(cParams,'beta'),  obj.beta  = cParams.beta;  end
            if isfield(cParams,'delta'), obj.delta = cParams.delta; end
            if isfield(cParams,'k'),     obj.k = cParams.k(:)/norm(cParams.k); end
+           % droplet anisotropy: phi(xi) = max(|xi|, a xi.k), W = conv(B_1 U {a k})
+           obj.aDrop = 2;
+           if isfield(cParams,'a'),     obj.aDrop = cParams.a; end
            if isfield(cParams,'tol')
                obj.tol = cParams.tol;
            end
@@ -161,6 +165,8 @@ classdef FilterPDEChambollePockContinue < handle
             switch obj.metric
                 case {'Isotropic','Ellipse'}
                     obj.proxF = @(z)  obj.proxEllipse(z,obj.tauF,epsF,obj.mesh);
+                case 'Droplet'
+                    obj.proxF = @(z)  obj.proxDroplet(z,obj.tauF,epsF,obj.mesh);
                 otherwise
                     obj.proxF = @(z)  obj.proxSegment(z,obj.tauF,epsF,obj.mesh);
             end
@@ -232,6 +238,28 @@ classdef FilterPDEChambollePockContinue < handle
             sV = (ra*max(0,zk) + rb*min(0,zk))*k' + rp*(z.fValues - zk*k');
             s = LagrangianFunction.create(m,2,'P0');
             s.setFValues(sV);
+      end
+
+      function s = proxDroplet(obj,z,tau,eps,m)
+            % prox of F*, F = eps/2 phi^2, phi(xi) = max(|xi|, a xi.k), by Moreau:
+            % sigma = z - tau*x, x = argmin lam/2 phi(x)^2 + 1/2|x-y|^2, y = z/tau, lam = eps/tau.
+            % Candidates: |xi| active, a xi.k active, and the two kink rays at angle +-gamma = acos(1/a)
+            % from k; the minimizer is the candidate with the lowest objective.
+            a = obj.aDrop; k = obj.k; lam = eps/tau;
+            g = acos(1/a);
+            dp = [cos(g) -sin(g); sin(g) cos(g)]*k; dm = [cos(g) sin(g); -sin(g) cos(g)]*k;
+            z = project(z,'P0'); y = z.fValues/tau;
+            C = cat(3, y/(1+lam), y - (lam*a^2/(1+lam*a^2))*(y*k)*k', ...
+                    max(0,y*dp)/(1+lam)*dp', max(0,y*dm)/(1+lam)*dm');
+            phi2 = max(sum(C.^2,2), a^2*max(0,pagemtimes(C,k)).^2);
+            f = lam/2*phi2 + 1/2*sum((C-y).^2,2);
+            [~,iMin] = min(f,[],3);
+            x = zeros(size(y));
+            for c = 1:4
+                x(iMin==c,:) = C(iMin==c,:,c);
+            end
+            s = LagrangianFunction.create(m,2,'P0');
+            s.setFValues(z.fValues - tau*x);
       end
 
         % function s = proximalDroplet(obj,z,tau,k,alpha,ep)

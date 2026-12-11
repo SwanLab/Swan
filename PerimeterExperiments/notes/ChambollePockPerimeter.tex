@@ -141,7 +141,7 @@ followed by the $L^2$ projection onto the discrete space $\X_h$ (exact if $\X_h$
 \prox_{\tau_\sigma F^*}(\sigma^*)=\Big[\frac{(\sigma^*\cdot k)_+}{1+\tau_\sigma/(\varepsilon\alpha^2)}-\frac{(\sigma^*\cdot k)_-}{1+\tau_\sigma/(\varepsilon\beta^2)}\Big]k .
 \end{equation}
 With the regularization $+\frac\varepsilon2\delta^2|\xi|^2$, $F^*$ is finite everywhere and, by Moreau's identity $\prox_{\tau F^*}(y)=y-\tau\prox_{F/\tau}(y/\tau)$, the $k$-component is scaled by $\big(1+\tau_\sigma/(\varepsilon(\gamma^2+\delta^2))\big)^{-1}$ ($\gamma=\alpha$ or $\beta$ by the sign of $\sigma^*\cdot k$) and the orthogonal component by $\big(1+\tau_\sigma/(\varepsilon\delta^2)\big)^{-1}$ (checked against a numerical minimization to $4\cdot10^{-7}$).
-\item \emph{Droplet.} $\varphi^\circ$ is the gauge of $\mathrm{conv}(B_1\cup\{ak\})$, which is piecewise: $|\sigma|$ on the circular part and linear on the two tangent cones. The prox of $\frac1{2\varepsilon}(\varphi^\circ)^2$ is computed region by region (scalar equations). A simpler alternative is the exact (non-squared) version $F=\int\varphi(\xi)$, i.e.\ anisotropic total variation applied to the signed distance of $\chi$, whose dual prox is the projection onto $W$ \cite{Chambolle2004,BCCN}: $\sigma$ if $\sigma\in W$, else the closest of $\sigma/|\sigma|$ (if $\sigma\cdot k\le|\sigma|/a$), the tip $ak$, and the projections onto the two tangent segments.
+\item \emph{Droplet.} $\varphi^\circ$ is the gauge of $\mathrm{conv}(B_1\cup\{ak\})$, piecewise: $|\sigma|$ on the circular part and linear on the two tangent cones. It is simpler to work on the primal side with Moreau's identity, $\prox_{\tau F^*}(y)=y-\tau\,\xi$, $\xi=\arg\min_\xi\frac\lambda2\varphi(\xi)^2+\frac12|\xi-y/\tau|^2$, $\lambda=\varepsilon/\tau$. Since $\varphi^2=\max\big(|\xi|^2,a^2(\xi\cdot k)_+^2\big)$ is the maximum of two quadratics, the minimizer is either a stationary point of one of them, $\xi=\frac{y/\tau}{1+\lambda}$ or $\xi=y/\tau-\frac{\lambda a^2(y/\tau\cdot k)}{1+\lambda a^2}k$, or lies on the kink $|\xi|=a\,\xi\cdot k$, i.e.\ on one of the two rays $\xi=r\,d_\pm$, $d_\pm=R(\pm\gamma)k$, $\gamma=\arccos(1/a)$, where $\varphi=r$ and $r=(d_\pm\cdot y/\tau)_+/(1+\lambda)$. The prox takes the candidate with the lowest objective (pointwise, four candidates; checked against a numerical minimization with the exact gauge, relative error $10^{-15}$). An alternative is the exact (non-squared) version $F=\int\varphi(\xi)$, i.e.\ anisotropic total variation applied to the signed distance of $\chi$, whose dual prox is the projection onto $W$ \cite{Chambolle2004,BCCN}: $\sigma$ if $\sigma\in W$, else the closest of $\sigma/|\sigma|$ (if $\sigma\cdot k\le|\sigma|/a$), the tip $ak$, and the projections onto the two tangent segments.
 \end{itemize}
 
 \qhead{Algorithm.} With $\theta=1$ and $\bar u^0=u^0$:
@@ -166,14 +166,14 @@ For $\eta=0$ the steps must shrink with the mesh, $\tau_u\tau_\sigma\lesssim h^2
 
 \qhead{Code.} Branch \texttt{TryingDropletChambollePock}, folder \texttt{PerimeterExperiments/}:
 \begin{itemize}[itemsep=1pt]
-\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver ($u$ P1, $\sigma$ P0, warm start). Options: \texttt{s.metric} = \texttt{'Ellipse'} (with \texttt{s.A}) or \texttt{'Segment'} (with \texttt{s.alpha}, \texttt{s.beta}, \texttt{s.delta}, \texttt{s.k}); \texttt{s.epsilon}; \texttt{s.eta} (then $\tau_u=\tau_\sigma=0.95\eta$, and $\mathbf M+\eta^2\mathbf K$ and the matrix of \eqref{eq:proxG} are factorized once); \texttt{s.tau}; \texttt{s.tol}.
-\item \texttt{PerimeterExample.m}: the outer loop \eqref{eq:scheme} for \texttt{caseName} = \texttt{'Circle'}, \texttt{'Ellipse'}, \texttt{'Segment'}, \texttt{'SegmentReg'}. Records the anisotropic perimeter of $\{u>\lambda\}$ (one segment per crossed triangle, weighted by $\varphi(\nabla u_e/|\nabla u_e|)$), $P_\varepsilon(\chi^n)$, and the shape error $|\chi\,\Delta\,\chi^\star|/V$, with $\chi^\star$ the exact optimal shape of area $V$ placed at the barycenter of $\chi$. Figures in \texttt{Output/<case>/}.
+\item \texttt{FilterPDEChambollePockContinue.m}: the inner solver ($u$ P1, $\sigma$ P0, warm start). Options: \texttt{s.metric} = \texttt{'Ellipse'} (with \texttt{s.A}) \texttt{'Segment'} (with \texttt{s.alpha}, \texttt{s.beta}, \texttt{s.delta}, \texttt{s.k}) or \texttt{'Droplet'} (with \texttt{s.a}, \texttt{s.k}); \texttt{s.epsilon}; \texttt{s.eta} (then $\tau_u=\tau_\sigma=0.95\eta$, and $\mathbf M+\eta^2\mathbf K$ and the matrix of \eqref{eq:proxG} are factorized once); \texttt{s.tau}; \texttt{s.tol}.
+\item \texttt{PerimeterExample.m}: the outer loop \eqref{eq:scheme} for \texttt{caseName} = \texttt{'Circle'}, \texttt{'Ellipse'}, \texttt{'Segment'}, \texttt{'SegmentReg'}, \texttt{'Droplet'}. Records the anisotropic perimeter of $\{u>\lambda\}$ (one segment per crossed triangle, weighted by $\varphi(\nabla u_e/|\nabla u_e|)$), $P_\varepsilon(\chi^n)$, and the shape error $|\chi\,\Delta\,\chi^\star|/V$, with $\chi^\star$ the exact optimal shape of area $V$ placed at the barycenter of $\chi$. Figures in \texttt{Output/<case>/}.
 \item \texttt{PerimeterSweepPlot.m}: collects the sweep in $N$ (Phase 2).
 \item \texttt{src/Problems/Filters/NonLinearFilterSegment.m}, \texttt{NonLinearFilterDroplet.m}: fixed-point versions, useful as references.
 \end{itemize}
 Known issues: the stopping criterion (relative change of $u$) stops after one iteration when warm-started near a fixed point, which makes single nodes flip and $P_\varepsilon$ increase by up to $1.4\cdot10^{-4}$ (relative) in the last iterations; $\int\nabla v\cdot\sigma$ is reassembled at every iteration with Swan's integrators.
 
-\qhead{Parameters.} $150\times150$ mesh, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$, start from the centered square of side $1/3$, stop when $\chi$ is unchanged three times. $\varepsilon$ is chosen so that the filter has the same relative size in all cases: its lengths ($\varepsilon$ times the semi-axes of $W$) are about $0.27$ of the semi-axes of the optimal shape, and the shortest one is about $5h$. This gives $\varepsilon=0.05$ for the circle and the ellipse, $\varepsilon=0.07$ for the segments.
+\qhead{Parameters.} $150\times150$ mesh, $\eta=\varepsilon$, $\tau_u=\tau_\sigma=0.95\eta$, inner tolerance $10^{-5}$, start from the centered square of side $1/3$, stop when $\chi$ is unchanged three times. $\varepsilon$ is chosen so that the filter has the same relative size in all cases: its lengths ($\varepsilon$ times the semi-axes of $W$) are about $0.27$ of the semi-axes of the optimal shape, and the shortest one is about $5h$. This gives $\varepsilon=0.05$ for the circle, the ellipse and the droplet, $\varepsilon=0.07$ for the segments.
 
 \qhead{Phase 1 summary.}
 \begin{center}\small
@@ -185,6 +185,7 @@ Circle & 21 & 6.8 & 1.5 min & 1.1842 & 1.1817 & 0.2\%\\
 Ellipse & 69 & 10.8 & 6.5 min & 1.1812 & 1.1817 & 2.4\%\\
 Segment ($60\times60$) & 15 & 839 & 26 min & 0.5140 & 0 & --\\
 Segment, reg. & 60 & 17.5 & 8.3 min & 0.7986 & 0.7982 & 3.7\%\\
+Droplet & 15 & 128 & 8.1 min & 1.3057 & 1.3041 & 1.0\%\\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -243,6 +244,21 @@ Segment, reg. & 60 & 17.5 & 8.3 min & 0.7986 & 0.7982 & 3.7\%\\
 \label{fig:segrcost}
 \end{figure}
 
+\qhead{Droplet} (Figures~\ref{fig:drop}--\ref{fig:dropcost}). $a=2$, $k=(1,1)/\sqrt2$. The square becomes $-W$ (tip towards $-k$) in about 8 iterations; perimeter within $0.12\%$, shape error $1.0\%$, the best of the non-symmetric cases. The inner solver needs about 130 iterations per step (450 in the first one), against 5--13 for the ellipse: $\varphi^2$ has a kink on the two rays $d_\pm$, so $\nabla F$ is not Lipschitz there and $F^*$ is not strongly convex on the corresponding cone. A smoothed kink, or the alternative above, should bring it back to ellipse-like counts.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/droplet_iterations.png}
+\caption{Droplet, iterations 0 to 15; cyan: exact $-W$ of the same area.}
+\label{fig:drop}
+\end{figure}
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{images/droplet_cost.png}
+\caption{Droplet: perimeter, regularized energy and shape error.}
+\label{fig:dropcost}
+\end{figure}
+
 \clearpage
 \qhead{Phase 2: sweep in $N$} (Figure~\ref{fig:sweep}). Circle and ellipse for $nx=50,100,150,200,300$ ($N\approx2.6\cdot10^3$ to $9\cdot10^4$ nodes), with $\varepsilon=0.05$ fixed and with $\varepsilon/h=7.5$ fixed. Times were measured with six runs in parallel and are indicative only.
 \begin{itemize}[itemsep=2pt]
@@ -275,9 +291,9 @@ Segment, reg. & 60 & 17.5 & 8.3 min & 0.7986 & 0.7982 & 3.7\%\\
 \item Anisotropic discrete perimeter: on each crossed triangle, segment length times $\varphi(\nabla u_e/|\nabla u_e|)$.
 \end{todo}
 
-\qhead{Phase 1: four cases on one mesh} ($150\times150$, $\eta=\varepsilon$; circle, ellipse and segments done, Section~\ref{sec:status}).
+\qhead{Phase 1: four cases on one mesh} ($150\times150$, $\eta=\varepsilon$; all four done, Section~\ref{sec:status}).
 \begin{todo}
-\item Droplet ($a=2$, $k=(1,1)/\sqrt2$): derive and implement the prox; check that the result is $-W$.
+\item Droplet: reduce the inner iterations (smoothed kink, or the projection onto $W$).
 \item Reproduce the circle, ellipse and segment results with your own implementation.
 \end{todo}
 

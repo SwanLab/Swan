@@ -4,7 +4,7 @@
 % for non-symmetric phi), rescaled to the area V.
 %
 % Usage (variables set before running override the defaults):
-%   caseName = 'Circle' | 'Ellipse' | 'Segment' | 'SegmentReg';  nx = 150;  eps = 0.05;
+%   caseName = 'Circle' | 'Ellipse' | 'Segment' | 'SegmentReg' | 'Droplet';  nx = 150;  eps = 0.05;
 %   run('PerimeterExperiments/PerimeterExample.m')
 
 addpath(fileparts(mfilename('fullpath')));
@@ -44,6 +44,14 @@ switch caseName
         else
             Wb = [];                                   % degenerate: |W| = 0, Per* = 0
         end
+    case 'Droplet'
+        epsDef = 0.05;
+        a = 2;
+        s.metric = 'Droplet'; s.a = a; s.k = k;
+        phi = @(n) max(vecnorm(n,2,2), a*(n*k));
+        g   = acos(1/a); tk = atan2(k(2),k(1));        % W = conv(B_1 U {a k}): arc + two tangents
+        ta  = linspace(tk+g,tk+2*pi-g,400)';
+        Wb  = -[cos(ta) sin(ta); a*k'];                % non-symmetric phi: the optimum is -W
 end
 if ~exist('eps','var') || eps < 1e-3, eps = epsDef; end
 tolCP   = 1e-5;
