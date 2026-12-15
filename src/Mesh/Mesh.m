@@ -12,7 +12,7 @@ classdef Mesh < handle
         nnodes
         nnodeElem
 
-       % remove (xFE)
+        % remove (xFE)
         interpolation
 
         edges
@@ -26,14 +26,14 @@ classdef Mesh < handle
         xVOld
         dVOld
         bMesh
-    end    
+    end
 
     properties (Access = protected)
         xFE
     end
 
     methods (Static, Access = public)
-        
+
         function obj = create(cParams)
             if ~(isfield(cParams,'kFace'))
                 cParams.kFace = 0;
@@ -49,7 +49,7 @@ classdef Mesh < handle
                     obj = VolumeMesh(cParams);
             end
         end
-        
+
         function obj = createFromGiD(filename)
             reader = FemInputReaderGiD();
             a = reader.read(filename);
@@ -75,7 +75,7 @@ classdef Mesh < handle
         function xGauss = computeXgauss(obj,xV)
             xGauss = obj.xFE.evaluate(xV);
         end
-        
+
         function hMin = computeMinCellSize(obj)
             if isempty(obj.edges)
                 obj.computeEdges();
@@ -126,7 +126,7 @@ classdef Mesh < handle
             edge.compute();
             obj.edges = edge;
         end
-        
+
         function computeFaces(obj) % nonsense for lines
             s.nodesByElem = obj.connec;
             s.type = obj.type;
@@ -234,7 +234,7 @@ classdef Mesh < handle
             xV = quad.posgp;
             if ~isequal(xV,obj.xVOld)
                 detJ = obj.DetJacobian();
-                w = reshape(quad.weigp,[1 quad.ngaus]);                
+                w = reshape(quad.weigp,[1 quad.ngaus]);
                 detJv  = detJ.evaluate(xV);
                 dVolume = detJv.*w;
                 dV = reshape(dVolume, [quad.ngaus, obj.nelem]);
@@ -260,10 +260,10 @@ classdef Mesh < handle
         function J = Jacobian(obj)
             s.operation  = @(xV) obj.computeJacobian(xV);
             s.mesh       = obj;
-            J            = DomainFunction(s);            
-        end        
+            J            = DomainFunction(s);
+        end
 
-    
+
         %% Remove
 
         function [m, l2g] = createSingleBoundaryMesh(obj)
@@ -281,7 +281,35 @@ classdef Mesh < handle
             m = obj.bMesh.mesh;
             l2g = obj.bMesh.l2g;
         end
-        
+
+        function bMesh = createBoxBoundaryMesh(obj)
+            % Outer boundary of the bounding box as a single patch: the
+            % exterior facets whose nodes all lie on one plane of the box.
+            % Internal surfaces (e.g. pore walls) are left out. Same format
+            % as createBoundaryMesh: a cell of BoundaryMesh, here of size 1.
+            [m, l2g] = obj.createSingleBoundaryMesh();
+            connec   = l2g(m.connec);
+            onPlane  = obj.computeNodesOnBoxPlanes();
+            isBoxFacet = false(size(connec,1), 1);
+            for iPlane = 1:size(onPlane, 2)
+                inPlane    = reshape(onPlane(connec(:), iPlane), size(connec));
+                isBoxFacet = isBoxFacet | all(inPlane, 2);
+            end
+            connec = connec(isBoxFacet, :);
+            nodes  = false(obj.nnodes, 1);
+            nodes(connec) = true;
+            g2l    = zeros(obj.nnodes, 1);
+            g2l(nodes) = 1:nnz(nodes);
+
+            s.nodesInBoxFaces  = nodes;
+            s.connec           = g2l(connec);
+            s.coord            = obj.coord(nodes, :);
+            s.dimension        = 1:obj.ndim;
+            s.kFace            = obj.kFace;
+            s.isRectangularBox = true;
+            bMesh = {BoundaryMesh(s)};
+        end
+
         function [m, l2g] = getBoundarySubmesh(obj, domain)
             % To BoundaryMesh -- obj.boundary.mesh{iMesh} instead of
             % obj.boundary{iMesh}.mesh
@@ -293,15 +321,15 @@ classdef Mesh < handle
                     coord_valid  = mBound.coord(validNodes, :);
                     connec_valid = mBound.connec(validElems,:);
                     % connecGlobal = l2gBound(connec_valid);
-                    
+
                     newNodes = (1:size(coord_valid,1))';
                     boundary2local(validNodes) = newNodes;
                     newConnec = boundary2local(connec_valid);
-                    
+
                     s.connec = newConnec;
                     s.coord = coord_valid;
                     s.kFace = -1;
-                    
+
                     m = Mesh.create(s);
                     l2g(newNodes(:)) = l2gBound(validNodes);
                 otherwise
@@ -310,19 +338,19 @@ classdef Mesh < handle
                     coord_valid  = obj.coord(validNodes, :);
                     connec_valid = obj.connec(validElems,:);
                     % connecGlobal = l2gBound(connec_valid);
-                    
+
                     newNodes = (1:size(coord_valid,1))';
                     boundary2local(validNodes) = newNodes;
                     newConnec = boundary2local(connec_valid);
-                    
+
                     s.connec = newConnec;
                     s.coord = coord_valid;
                     s.kFace = -1;
-                    
+
                     m = Mesh.create(s);
                     l2g(newNodes(:)) = validNodes;
 
-%                     error('Cannot yet get boundary submesh for 3D')
+                    %                     error('Cannot yet get boundary submesh for 3D')
             end
         end
 
@@ -351,7 +379,7 @@ classdef Mesh < handle
                     J(iDimElem,iDimGlo,:,:) = squeezeParticular(J(iDimElem,iDimGlo,:,:),[1 2]) + jacIJ;
                 end
             end
-        end   
+        end
 
     end
     methods (Access = private)
@@ -384,7 +412,7 @@ classdef Mesh < handle
             s.order   = 'P1';
             s.fValues = obj.coord;
             coordP1   = LagrangianFunction(s);
-            obj.xFE = coordP1.project('P1D');             
+            obj.xFE = coordP1.project('P1D');
         end
 
         function L = computeSquarePerimeter(obj)
@@ -402,10 +430,21 @@ classdef Mesh < handle
             end
         end
 
+        function onPlane = computeNodesOnBoxPlanes(obj)
+            % onPlane(i, p): node i lies on plane p of the bounding box,
+            % planes ordered [min x_1..x_ndim, max x_1..x_ndim]. The
+            % tolerance is relative to the box size, so nodes shifted off
+            % the box edges by a tiny amount still count as on the plane.
+            xMin    = min(obj.coord, [], 1);
+            xMax    = max(obj.coord, [], 1);
+            tol     = 1e-8*max(xMax - xMin);
+            onPlane = [abs(obj.coord - xMin) <= tol, abs(obj.coord - xMax) <= tol];
+        end
+
         function [m, l2g] = createSingleBoundaryMesh2D(obj)
             x = obj.coord(:,1);
             y = obj.coord(:,2);
-            
+
             k = boundary(x,y);
             k = k(1:end-1);
             originalNodes = k;
@@ -421,24 +460,49 @@ classdef Mesh < handle
             l2g(newNodes(:)) = originalNodes(:);
         end
 
-        function [m, l2g] = createSingleBoundaryMesh3D(obj)
-            x = obj.coord(:,1);
-            y = obj.coord(:,2);
-            z = obj.coord(:,3);
+        % function [m, l2g] = createSingleBoundaryMesh3D(obj)
+        %     x = obj.coord(:,1);
+        %     y = obj.coord(:,2);
+        %     z = obj.coord(:,3);
+        % 
+        %     T = boundary(x,y,z,0);
+        %     originalNodes = unique(T);
+        %     newNodes = (1:length(originalNodes))';
+        %     boundaryCoords = [x(originalNodes), y(originalNodes), z(originalNodes)];
+        %     g2l(originalNodes(:)) = newNodes(:);
+        %     boundaryConnec = zeros(size(T));
+        %     tG = T(:);
+        %     tL = g2l(tG);
+        %     boundaryConnec(:) = tL;
+        % 
+        %     s.connec = boundaryConnec;
+        %     s.coord = boundaryCoords;
+        %     s.kFace = -1;
+        % 
+        %     m = Mesh.create(s);
+        %     l2g(newNodes(:)) = originalNodes(:);
+        % end
 
-            T = boundary(x,y,z);
-            originalNodes = unique(T);
-            newNodes = (1:length(originalNodes))';
-            boundaryCoords = [x(originalNodes), y(originalNodes), z(originalNodes)];
+        function [m, l2g] = createSingleBoundaryMesh3D(obj)
+            sFace.nodesByElem = obj.connec;
+            sFace.type        = obj.type;
+            fc = FacesConnectivitiesComputer(sFace);
+            fc.compute();
+
+            faceCounts = accumarray(fc.facesInElem(:), 1);
+            T = fc.nodesInFaces(faceCounts == 1, :);
+
+            % Global-to-local node remapping
+            originalNodes  = unique(T);
+            newNodes       = (1:length(originalNodes))';
+            boundaryCoords = obj.coord(originalNodes, :);
+
             g2l(originalNodes(:)) = newNodes(:);
-            boundaryConnec = zeros(size(T));
-            tG = T(:);
-            tL = g2l(tG);
-            boundaryConnec(:) = tL;
+            boundaryConnec        = reshape(g2l(T(:)), size(T));
 
             s.connec = boundaryConnec;
-            s.coord = boundaryCoords;
-            s.kFace = -1;
+            s.coord  = boundaryCoords;
+            s.kFace  = -1;
 
             m = Mesh.create(s);
             l2g(newNodes(:)) = originalNodes(:);

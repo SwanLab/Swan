@@ -1,13 +1,17 @@
 classdef ElasticHarmonicExtension < handle
+    % Elastic extension of Dirichlet data prescribed weakly, through Lagrange
+    % multipliers, on a list of boundary patches (cell of BoundaryMesh).
+    %   Continuous coarse functions   : one patch, the outer boundary.
+    %   Discontinuous coarse functions: one patch per boundary face.
+    % The coarse functions are ordered patch by patch (see CoarseFunctions).
 
     properties (Access = private)
         mesh
         uFun
-        lambdaFun
+        lambdaFun      % cell, one multiplier field per patch
         material
         dirichletFun
-        bMesh 
-        type
+        bMesh          % cell of BoundaryMesh (.mesh, .globalConnec)
         nLambda
         lambDofsGlobal
     end
@@ -19,8 +23,8 @@ classdef ElasticHarmonicExtension < handle
         end
 
         function [u, lambda, K, Kc] = solve(obj)
-            RHS = obj.computeRHS();                       
-            [LHS,K] = obj.computeLHS();          
+            RHS = obj.computeRHS();
+            [LHS,K] = obj.computeLHS();
             [u, lambda] = obj.computeSolution(LHS,RHS);
             Kc  = u.' * K * u;
         end
@@ -34,25 +38,16 @@ classdef ElasticHarmonicExtension < handle
             obj.uFun         = cParams.uFun;
             obj.material     = cParams.material;
             obj.dirichletFun = cParams.dirichletFun;
-            obj.type         = cParams.type;
-
-            % Dynamic strategy dispatch for type initialization
-            methodName = sprintf('init%s', obj.type);
-            obj.(methodName)(cParams);
-        end
-
-        function initContinuous(obj, cParams)
-            obj.lambdaFun = cParams.lambdaFun;
-        end
-
-        function initDiscontinuous(obj, cParams)
-            if ~iscell(cParams.lambdaFun)
-                obj.lambdaFun     = {cParams.lambdaFun};
-                obj.bMesh{1}.mesh = cParams.bMesh;
-            else
-                obj.lambdaFun = cParams.lambdaFun;
-                obj.bMesh     = cParams.bMesh;
+            obj.lambdaFun    = cParams.lambdaFun;
+            obj.bMesh        = cParams.bMesh;
+            if ~iscell(obj.lambdaFun)
+                obj.lambdaFun = {obj.lambdaFun};
+                obj.bMesh     = {obj.bMesh};
             end
+            obj.computeLambdaDofs();
+        end
+
+        function computeLambdaDofs(obj)
             offset = 0;
             for i = 1:numel(obj.lambdaFun)
                 nLi = obj.lambdaFun{i}.nDofs;
@@ -69,69 +64,41 @@ classdef ElasticHarmonicExtension < handle
         end
 
         function [LHS,K] = computeLHS(obj)
-            K          = obj.computeKfine();
-            methodName = sprintf('computeLHS%s', obj.type);
-            LHS        = obj.(methodName)(K);
-        end   
-
-        function LHS = computeLHSContinuous(obj, K)
-            f = @(u, v) DP(v, u);
-            C = IntegrateLHS(f, obj.uFun, obj.lambdaFun, obj.mesh, 'Boundary', 2);
-            Z = sparse(obj.lambdaFun.nDofs, obj.lambdaFun.nDofs);
+            K   = obj.computeKfine();
+            C   = obj.computeCouplingMatrix();
+            Z   = sparse(obj.nLambda, obj.nLambda);
             LHS = [K C; C' Z];
         end
 
-        function LHS = computeLHSDiscontinuous(obj, K)
+        function C = computeCouplingMatrix(obj)
             f = @(u, v) DP(v, u);
             C = sparse(obj.uFun.nDofs, obj.nLambda);
             [uBfun, iGlob] = obj.restrictToBoundary(obj.uFun);
-
             for i = 1:numel(obj.lambdaFun)
-                jGlob = obj.lambDofsGlobal{i};
+                jGlob  = obj.lambDofsGlobal{i};
                 lhsLoc = IntegrateLHS(f, uBfun{i}, obj.lambdaFun{i}, obj.bMesh{i}.mesh, 'Domain', 2);
                 [iLoc, jLoc, vals] = find(lhsLoc);
                 Ci = sparse(iGlob{i}(iLoc), jGlob(jLoc), vals, obj.uFun.nDofs, obj.nLambda);
                 C  = C + Ci;
             end
-            Z   = sparse(obj.nLambda, obj.nLambda);
-            LHS = [K C; C' Z];
         end
 
-        function RHS = computeRHS(obj)   
-            methodName = sprintf('computeRHS%s', obj.type);
-            rDir = obj.(methodName)();
-            Z    = sparse(obj.uFun.nDofs, numel(obj.dirichletFun));
-            RHS  = [Z; rDir];
-        end      
-
-        function rDir = computeRHSContinuous(obj)
-            uD   = obj.dirichletFun;
-            rDir = zeros(obj.lambdaFun.nDofs, numel(uD));
-            for iD = 1:numel(uD)
-                f = @(v) DP(v, uD{iD});
-                rDir(:, iD) = IntegrateRHS(f, obj.lambdaFun, obj.mesh, 'Boundary', 2);
-            end
-        end
-
-        function rDir = computeRHSDiscontinuous(obj)
-            uD = obj.dirichletFun;
-            nBoundaryEntities  = numel(obj.lambdaFun);
-            nCoarsePerBoundary = numel(uD) / nBoundaryEntities;
-
-            iLambda0 = 0;
+        function RHS = computeRHS(obj)
+            uD     = obj.dirichletFun;
+            nPatch = numel(obj.lambdaFun);
+            nCoarsePerPatch = numel(uD) / nPatch;
             rDir = zeros(obj.nLambda, numel(uD));
-
-            for iBoundary = 1:nBoundaryEntities
-                nLi = obj.lambdaFun{iBoundary}.nDofs;
-                coarseIds = (iBoundary - 1) * nCoarsePerBoundary + (1:nCoarsePerBoundary);
-
+            for iPatch = 1:nPatch
+                lambdaDofs = obj.lambDofsGlobal{iPatch};
+                coarseIds  = (iPatch - 1) * nCoarsePerPatch + (1:nCoarsePerPatch);
                 for iD = coarseIds
                     f  = @(v) DP(v, uD{iD});
-                    ri = IntegrateRHS(f, obj.lambdaFun{iBoundary}, obj.bMesh{iBoundary}.mesh, 'Domain', 2);
-                    rDir(iLambda0 + (1:nLi), iD) = ri;
+                    ri = IntegrateRHS(f, obj.lambdaFun{iPatch}, obj.bMesh{iPatch}.mesh, 'Domain', 2);
+                    rDir(lambdaDofs, iD) = ri;
                 end
-                iLambda0 = iLambda0 + nLi;
             end
+            Z   = sparse(obj.uFun.nDofs, numel(uD));
+            RHS = [Z; rDir];
         end
 
         function [u, lambda] = computeSolution(obj, LHS,RHS)

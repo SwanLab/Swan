@@ -45,6 +45,7 @@ classdef QuadToTriMeshConverter < handle
         function computeSubMesh(obj)
             s.connec = obj.computeSubMeshConnec();
             s.coord  = obj.computeSubMeshCoord();
+            s.kFace  = obj.mesh.kFace;
             obj.subMesh = Mesh.create(s);
         end
         

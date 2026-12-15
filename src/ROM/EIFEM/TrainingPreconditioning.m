@@ -157,17 +157,15 @@ classdef TrainingPreconditioning <handle
          function data=computeMultiscale(obj)
              switch obj.basisType
                  case 'Continuous'
-                     s.bMesh        = obj.mesh.createSingleBoundaryMesh();
-                     s.lambdaFun  = LagrangianFunction.create(s.bMesh,obj.mesh.ndim, 'P1');
+                     s.bMesh = obj.mesh.createBoxBoundaryMesh();
                  case 'Discontinuous'
-                     s.bMesh        = obj.mesh.createBoundaryMesh();
-                     for i=1:numel(s.bMesh)
-                         s.lambdaFun{i}=LagrangianFunction.create(s.bMesh{i}.mesh,obj.mesh.ndim, 'P1');
-                     end
+                     s.bMesh = obj.mesh.createBoundaryMesh();
+             end
+             for i = 1:numel(s.bMesh)
+                 s.lambdaFun{i} = LagrangianFunction.create(s.bMesh{i}.mesh,obj.mesh.ndim, 'P1');
              end
              s.mesh          = obj.mesh;
              s.material      = obj.material;
-             s.type          = obj.basisType;
              s.uFun          = LagrangianFunction.create(s.mesh, s.mesh.ndim, 'P1');
              s.dirichletFun  = obj.createDirichletFunction(s.bMesh);
              e  = ElasticHarmonicExtension(s);

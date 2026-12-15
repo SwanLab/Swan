@@ -30,7 +30,7 @@ classdef EIFEMTraining < handle
             lambdaFun = obj.createLagrangeMultiplier(bMesh);
             coarseFun = obj.createCoarseFunctions(bMesh);
 
-            [u, ~, K, ~] = obj.solveHarmonicExtension(obj.meshDomain,bMesh,material,uFun,lambdaFun,coarseFun,obj.type);
+            [u, ~, K, ~] = obj.solveHarmonicExtension(obj.meshDomain,bMesh,material,uFun,lambdaFun,coarseFun);
             
             [data.uSbd, data.LHSsbd] = obj.extractDomainData(u, K);
             data.mesh = obj.refMesh;
@@ -52,21 +52,16 @@ classdef EIFEMTraining < handle
         function bMesh = createBoundaryMesh(obj)
             switch obj.type
                 case 'Continuous'
-                    bMesh = obj.meshDomain.createSingleBoundaryMesh();
+                    bMesh = obj.meshDomain.createBoxBoundaryMesh();
                 case 'Discontinuous'
                     bMesh = obj.meshDomain.createBoundaryMesh();
             end
         end
 
         function lambdaFun = createLagrangeMultiplier(obj,bMesh)
-            switch obj.type
-                case 'Continuous'
-                    lambdaFun = LagrangianFunction.create(bMesh, obj.meshDomain.ndim, 'P1');
-                case 'Discontinuous'
-                    lambdaFun = cell(1, numel(bMesh));
-                    for i = 1:numel(bMesh)
-                        lambdaFun{i} = LagrangianFunction.create(bMesh{i}.mesh, obj.meshDomain.ndim, 'P1');
-                    end
+            lambdaFun = cell(1, numel(bMesh));
+            for i = 1:numel(bMesh)
+                lambdaFun{i} = LagrangianFunction.create(bMesh{i}.mesh, obj.meshDomain.ndim, 'P1');
             end
         end
 
@@ -157,14 +152,13 @@ classdef EIFEMTraining < handle
             dF      = cf.getAnalytical();
         end
 
-        function [u, lambda, K, Kc] = solveHarmonicExtension(obj,mesh,bMesh,material,uFun,lambdaFun,coarseFun,type)
+        function [u, lambda, K, Kc] = solveHarmonicExtension(~,mesh,bMesh,material,uFun,lambdaFun,coarseFun)
             s.mesh         = mesh;
             s.bMesh        = bMesh;
             s.lambdaFun    = lambdaFun;
             s.uFun         = uFun;
             s.material     = material;
             s.dirichletFun = coarseFun;
-            s.type         = type;
 
             elasExt            = ElasticHarmonicExtension(s);
             [u, lambda, K, Kc] = elasExt.solve();
