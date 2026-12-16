@@ -271,6 +271,24 @@ classdef GeometricalFunction < handle
                     y0 = cParams.y0;
                     fH = @(x) obj.computeCircles(x,x0,y0,r);
                     obj.fHandle = fH;
+
+                case 'EllipseSetCrack'
+                    xSide = cParams.xSide;
+                    ySide = cParams.ySide;
+                    length = cParams.length;
+                    overlap = cParams.overlap;
+                    boundary = cParams.boundary;
+                    fH = @(x) obj.computeEllipseSetCrack2(x,x1,x2,xSide,ySide,length,overlap,boundary);
+                    obj.fHandle = fH;
+
+                case 'EllipseSetCrack2'
+                    xSide = cParams.xSide;
+                    ySide = cParams.ySide;
+                    length = cParams.length;
+                    overlap = cParams.overlap;
+                    boundary = cParams.boundary;
+                    fH = @(x) obj.computeEllipseSetCrack2(x,x1,x2,xSide,ySide,length,overlap,boundary);
+                    obj.fHandle = fH;
             end
         end
 
@@ -319,6 +337,62 @@ classdef GeometricalFunction < handle
             dHex  = GeometricalFunction.computeHexagonFunction(x,x1,x2,x0,y0,n,'Inf',lHexa);
             d     = max(dHex,dBars);
         end   
+
+        function d = computeEllipseSetCrack(x,x1,x2,xSarray,yS,l,overlap,boundary)
+            nHoles = length(xSarray);
+            if boundary
+                x0array = [0:(nHoles-1)]*(1/(nHoles-1))*l;
+            else
+                if overlap
+                    x0array = [1:nHoles]*(1/(nHoles+1))*l;
+                else
+                    x0array = [1:2:2*nHoles]*(1/(2*nHoles))*l;
+                end
+            end
+            nGauss = size(x,2);
+            nElem  = size(x,3);  
+            vn = zeros(1,nGauss,nElem,nHoles);
+            for i=1:nHoles
+                sx = xSarray(i);
+                sy = yS;
+                x0 = x0array(i);
+                y0 = 0.5;
+                %vn(:,:,:,i) = (((x1(x)-x0).^2)./sx^2)+(((x2(x)-y0).^2)./sy^2) - 1; %Ellipse
+                vn(:,:,:,i) = max(abs(x1(x)-x0)./sx,abs(x2(x)-y0)./sy) - 1; 
+            end
+             d = min(vn,[],4);
+        end
+
+        function d = computeEllipseSetCrack2(x,x1,x2,xSarray,yS,l,overlap,boundary)
+            nHoles = length(xSarray);
+            if boundary
+                x0array = [0:(nHoles-1)]*(1/(nHoles-1))*l;
+            else
+                if overlap
+                    x0array = [1:nHoles]*(1/(nHoles+1))*l;
+                else
+                    x0array = [1:2:2*nHoles]*(1/(2*nHoles))*l;
+                end
+            end
+            nGauss = size(x,2);
+            nElem  = size(x,3);  
+            vn = zeros(1,nGauss,nElem,nHoles);
+            for i=1:nHoles
+                sx = xSarray(i);
+                sy = xSarray(i);
+                x0 = x0array(i);
+                y0 = 0.5;
+                vn(:,:,:,i) = (((x1(x)-x0).^2)./sx^2)+(((x2(x)-y0).^2)./sy^2) - 1; %Ellipse
+            end
+             d = min(vn,[],4);
+        end
+
+
+
+
+
+
+
 
 
         function fH = computeCircles(x,x0,y0,r)

@@ -1,5 +1,6 @@
 clc,clear,close all
-load('CircleCrack.mat')
+load('CirclePerimeter.mat')
+phi = phi(:,1);
 
 figure(1)
 tiledlayout(3,3)
@@ -111,7 +112,20 @@ title('C33')
 
 %% Comparative with Rao et al. (2022)
 clc,clear,close all
-load('CircleCrack.mat')
+load('CSC_bo_50.mat')
+phi = phi(:,1);
+phi = max(dens./max(dens),0)
+
+k = Isotropic2dElasticMaterial.computeKappaFromYoungAndPoisson(1,0.3,2);
+m = Isotropic2dElasticMaterial.computeMuFromYoungAndPoisson(1,0.3);
+l = Isotropic2dElasticMaterial.computeLambdaFromShearAndBulk(m,k,2);
+
+lambda = reshape(l,[1 1 1 1]);
+mu     = reshape(m,[1 1 1 1]);
+I      = repmat(eye4D(2),[1 1 1 1]);
+IxI    = repmat(kronEye(2),[1 1 1 1]);
+mat(:,:,:,:,1) = 2*mu.*I + lambda.*IxI;
+
 % prescription = slmset('plot','on','decreasing','on','interiorknots','free','knots',20,...
 %                        'leftvalue',2*C22,'rightvalue',0,'concavedown','on');
 % 
@@ -144,7 +158,7 @@ for i=1:2
     end
 end
 
-save('CircleCrack_slm.mat','Cmat','dCmat','d2Cmat');
+save('CSC_slm.mat','Cmat','dCmat','d2Cmat','phi');
 
 figure(6)
 hold on
@@ -152,6 +166,10 @@ plot(phi.^(1/idx),2.*squeeze(Cmat(1,1,1,1,:)),'Color','R','LineWidth',2)
 plot(phi.^(1/idx),2.*squeeze(Cmat(2,2,2,2,:)),'Color','B','LineWidth',2)
 plot(phi.^(1/idx),2.*squeeze(Cmat(2,2,1,1,:)),'Color','G','LineWidth',2)
 plot(phi.^(1/idx),2.*squeeze(Cmat(1,2,1,2,:)),'Color','K','LineWidth',2)
+plot(phi,2.*squeeze(mat(1,1,1,1,:)),'*','Color','R')
+plot(phi,2.*squeeze(mat(2,2,2,2,:)),'*','Color','B')
+plot(phi,2.*squeeze(mat(2,2,1,1,:)),'*','Color','G')
+plot(phi,2.*squeeze(mat(1,2,1,2,:)),'*','Color','K')
 lgd = legend('C1111','C2222','C2211','C1212')
 
 fontsize(lgd,14,'points')
@@ -159,76 +177,162 @@ box on
 grid on
 xlabel('$\phi$ [-]','Interpreter','latex')
 
-% figure(7)
-% hold on
-% plot(phi,2.*squeeze(Cmat(1,1,1,1,:)),'Color','R','LineWidth',2)
-% plot(phi,2.*squeeze(Cmat(2,2,2,2,:)),'Color','B','LineWidth',2)
-% plot(phi,2.*squeeze(Cmat(2,2,1,1,:)),'Color','G','LineWidth',2)
-% plot(phi,2.*squeeze(Cmat(1,2,1,2,:)),'Color','K','LineWidth',2)
-% lgd = legend('C1111','C2222','C2211','C1212')
-% title('Change of variable in phi values')
-
-
-%%
-
-figure(4)
-hold on
-plot(phi,2.*squeeze(mat(1,1,1,1,:)),'.','Color','R')
-plot(phi,2.*squeeze(mat(2,2,2,2,:)),'.','Color','B')
-plot(phi,2.*squeeze(mat(2,2,1,1,:)),'.','Color','G')
-plot(phi,2.*squeeze(mat(1,2,1,2,:)),'.','Color','K')
-legend('C1111','C2222','C2211','C1212')
-
-figure(5)
-hold on
-fplot(@(x) 2.*degradation.fun{1,1,1,1}(x),[0,1],'Color','R')
-fplot(@(x) 2.*degradation.fun{2,2,2,2}(x),[0,1],'Color','B')
-fplot(@(x) 2.*degradation.fun{2,2,1,1}(x),[0,1],'Color','G')
-fplot(@(x) 2.*degradation.fun{1,2,1,2}(x),[0,1],'Color','K')
-legend('C1111','C2222','C2211','C1212')
-
-figure(6)
+figure(7)
 hold on
 plot(phi,2.*squeeze(Cmat(1,1,1,1,:)),'Color','R','LineWidth',2)
 plot(phi,2.*squeeze(Cmat(2,2,2,2,:)),'Color','B','LineWidth',2)
 plot(phi,2.*squeeze(Cmat(2,2,1,1,:)),'Color','G','LineWidth',2)
 plot(phi,2.*squeeze(Cmat(1,2,1,2,:)),'Color','K','LineWidth',2)
 lgd = legend('C1111','C2222','C2211','C1212')
-fontsize(lgd,14,'points')
-box on
-grid on
-xlabel('$\phi$ [-]','Interpreter','latex')
-exportgraphics(gcf,'transparent.eps',...   % since R2020a
-    'ContentType','vector',...
-    'BackgroundColor','none')
+title('Change of variable in phi values')
 
-figure(100)
-hold on
-fplot(@(x) 2.*degradation.fun{1,1,1,1}(x),[0,1],'--','Color','R')
-fplot(@(x) 2.*degradation.fun{2,2,2,2}(x),[0,1],'--','Color','B')
-fplot(@(x) 2.*degradation.fun{2,2,1,1}(x),[0,1],'--','Color','G')
-fplot(@(x) 2.*degradation.fun{1,2,1,2}(x),[0,1],'--','Color','K')
-plot(phi,2.*squeeze(Cmat(1,1,1,1,:)),'Color','R')
-plot(phi,2.*squeeze(Cmat(2,2,2,2,:)),'Color','B')
-plot(phi,2.*squeeze(Cmat(2,2,1,1,:)),'Color','G')
-plot(phi,2.*squeeze(Cmat(1,2,1,2,:)),'Color','K')
-legend('C1111 (fitting)','C2222','C2211','C1212','C1111 (splines)','C2222','C2211','C1212')
+% phiA = phi(:,1);
+% figure(8)
+% hold on
+% f1 = plot(phiA,2.*squeeze(mat(1,1,1,1,:)),'Color','R')
+% f2 = plot(phiA,2.*squeeze(mat(2,2,2,2,:)),'Color','B')
+% f3 = plot(phiA,2.*squeeze(mat(2,2,1,1,:)),'Color','G')
+% f4 = plot(phiA,2.*squeeze(mat(1,2,1,2,:)),'Color','K')
+% title('Change of variable in phi values')
+% 
+% phiB = dens./max(dens)
+% f5 = plot(phiB,2.*squeeze(mat(1,1,1,1,:)),'--','Color','R')
+% plot(phiB,2.*squeeze(mat(2,2,2,2,:)),'--','Color','B')
+% plot(phiB,2.*squeeze(mat(2,2,1,1,:)),'--','Color','G')
+% plot(phiB,2.*squeeze(mat(1,2,1,2,:)),'--','Color','K')
+% lgd = legend([f1,f2,f3,f4,f5],'C1111 (radius)','C2222','C2211','C1212','C1111 (density)')
+%% Full tensor
+load('ESC_bo_1_bigger.mat')
+phi = phi(:,1);
 
-figure(7)
+figure(4)
 hold on
-plot(phi,squeeze(dCmat(1,1,1,1,:)),'Color','R')
-plot(phi,squeeze(dCmat(2,2,2,2,:)),'Color','B')
-plot(phi,squeeze(dCmat(2,2,1,1,:)),'Color','G')
-plot(phi,squeeze(dCmat(1,2,1,2,:)),'Color','K')
-legend('dC1111','dC2222','dC2211','dC1212')
+f1 = plot(phi,squeeze(mat(1,1,1,1,:)),'-','Color','R')
+f2 = plot(phi,squeeze(mat(2,2,2,2,:)),'-','Color','B')
+f3 = plot(phi,squeeze(mat(2,2,1,1,:)),'-','Color','G')
+f4 = plot(phi,squeeze(mat(1,2,1,2,:)),'-','Color','K')
+legend([f1,f2,f3,f4],'C1111','C2222','C2211','C1212')
+title('Ellipse Crack Set')
+xlim([0 1])
 
-figure(8)
+%% Full tensor + comparison
+figure(5)
 hold on
-plot(phi,squeeze(d2Cmat(1,1,1,1,:)),'Color','R')
-plot(phi,squeeze(d2Cmat(2,2,2,2,:)),'Color','B')
-plot(phi,squeeze(d2Cmat(2,2,1,1,:)),'Color','G')
-plot(phi,squeeze(d2Cmat(1,2,1,2,:)),'Color','K')
-legend('dC1111','dC2222','dC2211','dC1212')
+
+load('ESC_XX_1.mat')
+phi = phi(:,1);
+plot(phi,2.*squeeze(mat(1,1,1,1,:)),'-X','Color','R');
+plot(phi,2.*squeeze(mat(2,2,2,2,:)),'-X','Color','B');
+plot(phi,2.*squeeze(mat(2,2,1,1,:)),'-X','Color','G');
+plot(phi,2.*squeeze(mat(1,2,1,2,:)),'-X','Color','K');
+
+load('ESC_XX_3.mat')
+phi = phi(:,1);
+f1 = plot(phi,2.*squeeze(mat(1,1,1,1,:)),'Color','R');
+f2 = plot(phi,2.*squeeze(mat(2,2,2,2,:)),'Color','B');
+f3 = plot(phi,2.*squeeze(mat(2,2,1,1,:)),'Color','G');
+f4 = plot(phi,2.*squeeze(mat(1,2,1,2,:)),'Color','K');
+
+load('ESC_XX_10.mat')
+phi = phi(:,1);
+f5 = plot(phi,2.*squeeze(mat(1,1,1,1,:)),'--','Color','R');
+plot(phi,2.*squeeze(mat(2,2,2,2,:)),'--','Color','B')
+plot(phi,2.*squeeze(mat(2,2,1,1,:)),'--','Color','G')
+plot(phi,2.*squeeze(mat(1,2,1,2,:)),'--','Color','K')
+
+load('ESC_XX_20.mat')
+phi = phi(:,1);
+f6 = plot(phi,2.*squeeze(mat(1,1,1,1,:)),'-o','Color','R','MarkerIndices',1:10:101);
+plot(phi,2.*squeeze(mat(2,2,2,2,:)),'-o','Color','B','MarkerIndices',1:10:101)
+plot(phi,2.*squeeze(mat(2,2,1,1,:)),'-o','Color','G','MarkerIndices',1:10:101)
+plot(phi,2.*squeeze(mat(1,2,1,2,:)),'-o','Color','K','MarkerIndices',1:10:101)
+
+legend([f1,f2,f3,f4,f5,f6],'C1111 (n=3)','C2222','C2211','C1212','(n=10)','(n=20)')
+title(' Ellipse Set Crack (Boundary + Overlap)')
+
+
+%% Comparison
+figure(6)
+hold on
+
+% load('RSC_XX_1.mat')
+% phi = phi(:,1);
+% plot(phi,2.*squeeze(mat(2,2,2,2,:)));
+
+load('RSC_bo_3.mat')
+phi = phi(:,1);
+plot(phi,2.*squeeze(mat(2,2,2,2,:)));
+
+load('RSC_bo_10.mat')
+phi = phi(:,1);
+plot(phi,2.*squeeze(mat(2,2,2,2,:)));
+
+load('RSC_bo_20.mat')
+phi = phi(:,1);
+plot(phi,2.*squeeze(mat(2,2,2,2,:)));
+
+
+legend('n=1','n=3','n=10','n=20')
+title('Rectangle Set Crack (Boundary + Overlap)')
+
+
+%% 
+
+
+
+% figure(5)
+% hold on
+% fplot(@(x) 2.*degradation.fun{1,1,1,1}(x),[0,1],'Color','R')
+% fplot(@(x) 2.*degradation.fun{2,2,2,2}(x),[0,1],'Color','B')
+% fplot(@(x) 2.*degradation.fun{2,2,1,1}(x),[0,1],'Color','G')
+% fplot(@(x) 2.*degradation.fun{1,2,1,2}(x),[0,1],'Color','K')
+% legend('C1111','C2222','C2211','C1212')
+% 
+% figure(6)
+% hold on
+% plot(phi,2.*squeeze(Cmat(1,1,1,1,:)),'Color','R','LineWidth',2)
+% plot(phi,2.*squeeze(Cmat(2,2,2,2,:)),'Color','B','LineWidth',2)
+% plot(phi,2.*squeeze(Cmat(2,2,1,1,:)),'Color','G','LineWidth',2)
+% plot(phi,2.*squeeze(Cmat(1,2,1,2,:)),'Color','K','LineWidth',2)
+% lgd = legend('C1111','C2222','C2211','C1212')
+% fontsize(lgd,14,'points')
+% box on
+% grid on
+% xlabel('$\phi$ [-]','Interpreter','latex')
+% exportgraphics(gcf,'transparent.eps',...   % since R2020a
+%     'ContentType','vector',...
+%     'BackgroundColor','none')
+% 
+% figure(100)
+% hold on
+% fplot(@(x) 2.*degradation.fun{1,1,1,1}(x),[0,1],'--','Color','R')
+% fplot(@(x) 2.*degradation.fun{2,2,2,2}(x),[0,1],'--','Color','B')
+% fplot(@(x) 2.*degradation.fun{2,2,1,1}(x),[0,1],'--','Color','G')
+% fplot(@(x) 2.*degradation.fun{1,2,1,2}(x),[0,1],'--','Color','K')
+% plot(phi,2.*squeeze(Cmat(1,1,1,1,:)),'Color','R')
+% plot(phi,2.*squeeze(Cmat(2,2,2,2,:)),'Color','B')
+% plot(phi,2.*squeeze(Cmat(2,2,1,1,:)),'Color','G')
+% plot(phi,2.*squeeze(Cmat(1,2,1,2,:)),'Color','K')
+% legend('C1111 (fitting)','C2222','C2211','C1212','C1111 (splines)','C2222','C2211','C1212')
+% 
+% figure(7)
+% hold on
+% plot(phi,squeeze(dCmat(1,1,1,1,:)),'Color','R')
+% plot(phi,squeeze(dCmat(2,2,2,2,:)),'Color','B')
+% plot(phi,squeeze(dCmat(2,2,1,1,:)),'Color','G')
+% plot(phi,squeeze(dCmat(1,2,1,2,:)),'Color','K')
+% legend('dC1111','dC2222','dC2211','dC1212')
+% 
+% figure(8)
+% hold on
+% plot(phi,squeeze(d2Cmat(1,1,1,1,:)),'Color','R')
+% plot(phi,squeeze(d2Cmat(2,2,2,2,:)),'Color','B')
+% plot(phi,squeeze(d2Cmat(2,2,1,1,:)),'Color','G')
+% plot(phi,squeeze(d2Cmat(1,2,1,2,:)),'Color','K')
+% legend('dC1111','dC2222','dC2211','dC1212')
+
+
+
 
 
 

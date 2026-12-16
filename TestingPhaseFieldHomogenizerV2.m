@@ -27,12 +27,13 @@ classdef TestingPhaseFieldHomogenizerV2 < handle
             obj.createMonitoring(cParams);
         end
         
-        function [mat,comb] = compute(obj)
+        function [mat,comb,dens] = compute(obj)
             [comb,nComb] = obj.computeHoleSizeCombinations();
             matComb = zeros(2,2,2,2,nComb);
+            dens = zeros(nComb,1);
             for i=1:nComb
                 holeSize = comb(i,:);
-                matComb(:,:,:,:,i) = obj.computeHomogenization(holeSize,i);
+                [matComb(:,:,:,:,i),dens(i)] = obj.computeHomogenization(holeSize,i);
             end
             mat = reshape(matComb, [2,2,2,2,cellfun(@numel,obj.hole.size)]);  
         end
@@ -140,11 +141,12 @@ classdef TestingPhaseFieldHomogenizerV2 < handle
             nComb = size(comb,1);
         end
 
-        function matHomog = computeHomogenization(obj,l,step)
+        function [matHomog, densVal] = computeHomogenization(obj,l,step)
             density  = obj.createDensityLevelSet(l);
             mat      = obj.createDensityMaterial(density);
             matHomog = obj.solveElasticMicroProblem(mat,density);
             obj.updateMonitoring(density,step);
+            densVal = 1 - Integrator.compute(density,obj.baseMesh.mesh,1);
         end
 
         function lsf = createDensityLevelSet(obj,l)
@@ -190,6 +192,28 @@ classdef TestingPhaseFieldHomogenizerV2 < handle
                     gPar.radius = size;
                     gPar.normal = [0 1; sqrt(3)/2 1/2; sqrt(3)/2 -1/2];
                     gPar.pnorm = obj.hole.pnorm;
+                case 'EllipseSetCrack'
+                    damage = size(1);
+                    fullCrackLength = 1; % Length of the square microstructure
+                    if obj.hole.boundaryHole
+                        if obj.hole.overlapHole
+                            xSide = 1/(obj.hole.nHoles-1);
+                        else
+                            xSide = 1/(2*(obj.hole.nHoles-1));
+                        end
+                    else
+                        if obj.hole.overlapHole
+                            xSide = 1/(obj.hole.nHoles+1);
+                        else
+                            xSide = 1/(2*obj.hole.nHoles);
+                        end
+                    end
+                    xSide = damage*fullCrackLength*xSide;
+                    gPar.xSide = repmat(xSide,[1 obj.hole.nHoles]);
+                    gPar.ySide = size(2);
+                    gPar.length = fullCrackLength;
+                    gPar.overlap = obj.hole.overlapHole;
+                    gPar.boundary = obj.hole.boundaryHole;
             end
             g   = GeometricalFunction(gPar);
             lsf = g.computeLevelSetFunction(obj.baseMesh.mesh);

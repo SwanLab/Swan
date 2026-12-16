@@ -27,6 +27,14 @@ idx = 2; alphaCOV  = x.^(1/idx);
 wHybridCubic = Gc/(l0*cwHybridCubic);
 wHybridQuad = Gc/(l0*cwHybridQuad);
 
+aPrime     = @(phi) double(subs(-diff(alphaAT1),phi));
+aPrimeAT2  = @(phi) double(subs(-diff(alphaAT2),phi));
+aPrimeAT3  = @(phi) double(subs(-diff(alphaAT3),phi));
+aPrimeQuad = @(phi) double(subs(-diff(alphaQuad),phi));
+aPrimeCOV  = @(phi) double(subs(-diff(alphaCOV),phi));
+aPrimeHybridCubic = @(phi) double(subs(-diff(alphaHybridCubic),phi));
+aPrimeHybridQuad  = @(phi) double(subs(-diff(alphaHybridQuad),phi));  
+
 % Homogenized models (Y-direction -> C(2,2,2,2) ) 
 load('SquareArea.mat')
 gSqr = degradation.fun{2,2,2,2}(x); dgSqr = degradation.dfun{2,2,2,2}(x);
@@ -41,8 +49,10 @@ load('HCsml.mat')
 CHC = E*squeeze(Cmat(2,2,2,2,:)); dCHC = E*squeeze(dCmat(2,2,2,2,:));
 load('HCsmlCOV.mat'); %(phi^2 -> idx = 2)
 CHCCOV = E.*squeeze(Cmat(2,2,2,2,:)); dCHCCOV = E.*squeeze(dCmat(2,2,2,2,:));
-load('CircleCrack_sml.mat')
-CCC = E.*squeeze(Cmat(2,2,2,2,:)); dCCC = E.*squeeze(dCmat(2,2,2,2,:));
+load('CircleCrack_slm.mat') % Wrong phi saved
+CCC = E.*squeeze(Cmat(2,2,2,2,:)); dCCC = E.*squeeze(dCmat(2,2,2,2,:)); phiVCCslm = phi;
+load('CSC_slm.mat')
+CESC = E.*squeeze(Cmat(2,2,2,2,:)); dCESC = E.*squeeze(dCmat(2,2,2,2,:)); phiVESCslm = phi;
 
 
 %% Strain/stress as a function of damage (all handle)
@@ -99,14 +109,11 @@ ylabel('Stress')
 
 
 %% Comparing Horizontal Crack (handle vs spline)
-aPrime    = double(subs(-diff(alphaAT1),phiVHC));
-aPrimeCOV = double(subs(-diff(alphaCOV),phiVHC));
+epsHC_slm = sqrt(2*wAT1).*sqrt(aPrime(phiVHC)'./dCHC);
+epsHCCOV_slm = sqrt(2*wAT1).*sqrt(aPrimeCOV(phiVHC)'./dCHCCOV);
 
-epsHC_slm = sqrt(2*wAT1).*sqrt(aPrime'./dCHC);
-epsHCCOV_slm = sqrt(2*wAT1).*sqrt(aPrimeCOV'./dCHCCOV);
-
-sigHC_slm = sqrt(2*wAT1).*sqrt((aPrime'./dCHC).*CHC.^2);
-sigHCCOV_slm = sqrt(2*wAT1)*sqrt((aPrimeCOV'./dCHCCOV).*CHCCOV.^2);
+sigHC_slm = sqrt(2*wAT1).*sqrt((aPrime(phiVHC)'./dCHC).*CHC.^2);
+sigHCCOV_slm = sqrt(2*wAT1)*sqrt((aPrimeCOV(phiVHC)'./dCHCCOV).*CHCCOV.^2);
 
 % Plots
 figure(4)
@@ -159,12 +166,6 @@ sigBrittle2 = sqrt(2*wAT2*C22)*sqrt((-diff(alphaAT2)/diff(gQuadSB))*gQuadSB.^2);
 % ylabel('Stress')
 
 %% Horizontal crack with different dissipations
-aPrimeAT2  = double(subs(-diff(alphaAT2),phiVHC));
-aPrimeAT3  = double(subs(-diff(alphaAT3),phiVHC));
-aPrimeQuad = double(subs(-diff(alphaQuad),phiVHC));
-aPrimeHybridCubic = double(subs(-diff(alphaHybridCubic),phiVHC)); 
-aPrimeHybridQuad  = double(subs(-diff(alphaHybridQuad),phiVHC));
-
 epsHC1 = sqrt(2*wAT1/C22)*sqrt(-diff(alphaAT1)/diff(gHC));
 epsHC2 = sqrt(2*wAT2/C22)*sqrt(-diff(alphaAT2)/diff(gHC));
 epsHC3 = sqrt(2*wAT3/C22)*sqrt(-diff(alphaAT3)/diff(gHC));
@@ -172,12 +173,12 @@ epsHCQuad = sqrt(2*wQuad/C22)*sqrt(-diff(alphaQuad)/diff(gHC));
 epsHCHybridQuad  = sqrt(2*wHybridQuad/C22)*sqrt(-diff(alphaHybridQuad)/diff(gHC));
 epsHCHybridCubic = sqrt(2*wHybridCubic/C22)*sqrt(-diff(alphaHybridCubic)/diff(gHC));
 
-epsHC1_slm = sqrt(2*wAT1).*sqrt(aPrime'./dCHC);
-epsHC2_slm = sqrt(2*wAT2).*sqrt(aPrimeAT2'./dCHC);
-epsHC3_slm = sqrt(2*wAT3).*sqrt(aPrimeAT3'./dCHC);
-epsHCquad_slm = sqrt(2*wQuad).*sqrt(aPrimeQuad'./dCHC);
-epsHCHybridQuad_slm = sqrt(2*wHybridQuad)*sqrt(aPrimeHybridQuad'./dCHC);
-epsHCHybridCubic_slm = sqrt(2*wHybridCubic)*sqrt(aPrimeHybridCubic'./dCHC);
+epsHC1_slm = sqrt(2*wAT1).*sqrt(aPrime(phiVHC)'./dCHC);
+epsHC2_slm = sqrt(2*wAT2).*sqrt(aPrimeAT2(phiVHC)'./dCHC);
+epsHC3_slm = sqrt(2*wAT3).*sqrt(aPrimeAT3(phiVHC)'./dCHC);
+epsHCquad_slm = sqrt(2*wQuad).*sqrt(aPrimeQuad(phiVHC)'./dCHC);
+epsHCHybridQuad_slm = sqrt(2*wHybridQuad)*sqrt(aPrimeHybridQuad(phiVHC)'./dCHC);
+epsHCHybridCubic_slm = sqrt(2*wHybridCubic)*sqrt(aPrimeHybridCubic(phiVHC)'./dCHC);
 
 % Plots
 figure(8)
@@ -228,13 +229,6 @@ ylabel('Strain')
 wHybridCubic = Gc/(l0*cwHybridCubic);
 wHybridQuad = Gc/(l0*cwHybridQuad);
 
-aPrime    = double(subs(-diff(alphaAT1),phiVCC));
-aPrimeAT2  = double(subs(-diff(alphaAT2),phiVCC));
-aPrimeAT3  = double(subs(-diff(alphaAT3),phiVCC));
-aPrimeQuad = double(subs(-diff(alphaQuad),phiVCC));
-aPrimeHybridCubic = double(subs(-diff(alphaHybridCubic),phiVCC));
-aPrimeHybridQuad  = double(subs(-diff(alphaHybridQuad),phiVCC));  
-
 epsCC1 = sqrt(2*wAT1/C22)*sqrt(-diff(alphaAT1)/diff(gCC));
 epsCC2 = sqrt(2*wAT2/C22)*sqrt(-diff(alphaAT2)/diff(gCC));
 epsCC3 = sqrt(2*wAT3/C22)*sqrt(-diff(alphaAT3)/diff(gCC));
@@ -242,12 +236,12 @@ epsCCQuad = sqrt(2*wQuad/C22)*sqrt(-diff(alphaQuad)/diff(gCC));
 epsCCHybridQuad  = sqrt(2*wHybridQuad/C22)*sqrt(-diff(alphaHybridQuad)/diff(gCC));
 epsCCHybridCubic = sqrt(2*wHybridCubic/C22)*sqrt(-diff(alphaHybridCubic)/diff(gCC));
 
-epsCC1_slm = sqrt(2*wAT1).*sqrt(aPrime./dCCC);
-epsCC2_slm = sqrt(2*wAT2).*sqrt(aPrimeAT2./dCCC);
-epsCC3_slm = sqrt(2*wAT3).*sqrt(aPrimeAT3./dCCC);
-epsCCquad_slm = sqrt(2*wQuad).*sqrt(aPrimeQuad./dCCC);
-epsCCHybridQuad_slm = sqrt(2*wHybridQuad)*sqrt(aPrimeHybridQuad./dCCC);
-epsCCHybridCubic_slm = sqrt(2*wHybridCubic)*sqrt(aPrimeHybridCubic./dCCC);
+% epsCC1_slm = sqrt(2*wAT1).*sqrt(aPrime(phiVCCslm)./dCCC);
+% epsCC2_slm = sqrt(2*wAT2).*sqrt(aPrimeAT2(phiVCCslm)./dCCC);
+% epsCC3_slm = sqrt(2*wAT3).*sqrt(aPrimeAT3(phiVCCslm)./dCCC);
+% epsCCquad_slm = sqrt(2*wQuad).*sqrt(aPrimeQuad(phiVCCslm)./dCCC);
+% epsCCHybridQuad_slm = sqrt(2*wHybridQuad)*sqrt(aPrimeHybridQuad(phiVCCslm)./dCCC);
+% epsCCHybridCubic_slm = sqrt(2*wHybridCubic)*sqrt(aPrimeHybridCubic(phiVCCslm)./dCCC);
 
 figure(11)
 hold on
@@ -277,27 +271,44 @@ title('Strain vs damage (handle)')
 xlabel('Damage')
 ylabel('Strain')
 
-figure(13)
+% figure(13)
+% hold on
+% plot(phiVCC,epsCC1_slm)
+% plot(phiVCC,epsCC2_slm)
+% plot(phiVCC,epsCC3_slm)
+% plot(phiVCC,epsCCquad_slm)
+% plot(phiVCC,epsCCHybridQuad_slm)
+% plot(phiVCC,epsCCHybridCubic_slm)
+% legend({'CC linear','CC quadratic','CC cubic','CC quadratic (cohesive)', ...
+%         'CC hybrid Quad','CC hybrid Cubic'},'Interpreter','latex')
+% title('Strain vs damage (spline)')
+% xlabel('Damage')
+% ylabel('Strain')
+
+%% Ellipse set crack
+epsESC1_slm = sqrt(2*wAT1).*sqrt(aPrime(phiVESCslm)./dCESC);
+epsESC2_slm = sqrt(2*wAT2).*sqrt(aPrimeAT2(phiVESCslm)./dCESC);
+epsESC3_slm = sqrt(2*wAT3).*sqrt(aPrimeAT3(phiVESCslm)./dCESC);
+epsESCquad_slm = sqrt(2*wQuad).*sqrt(aPrimeQuad(phiVESCslm)./dCESC);
+
+figure(14)
 hold on
-plot(phiVCC,epsCC1_slm)
-plot(phiVCC,epsCC2_slm)
-plot(phiVCC,epsCC3_slm)
-plot(phiVCC,epsCCquad_slm)
-plot(phiVCC,epsCCHybridQuad_slm)
-plot(phiVCC,epsCCHybridCubic_slm)
-legend({'CC linear','CC quadratic','CC cubic','CC quadratic (cohesive)', ...
-        'CC hybrid Quad','CC hybrid Cubic'},'Interpreter','latex')
+plot(phiVESCslm,epsESC1_slm)
+plot(phiVESCslm,epsESC2_slm)
+plot(phiVESCslm,epsESC3_slm)
+plot(phiVESCslm,epsESCquad_slm)
+legend({'ESC linear','ESC quadratic','ESC cubic','ESC quadratic (cohesive)'},'Interpreter','latex')
 title('Strain vs damage (spline)')
 xlabel('Damage')
 ylabel('Strain')
 
-
-
-
-
-
-
-
-
-
-
+figure(15)
+hold on
+fplot(epsAT1,[0 1],'-','Color','B')
+fplot(epsAT2,[0 1],'-','Color','R')
+plot(phiVESCslm,epsESC1_slm,'--','Color','B')
+plot(phiVESCslm,epsESC2_slm,'--','Color','R')
+legend({'AT1','AT2','ESC linear','ESC quadratic'},'Interpreter','latex')
+title('Strain vs damage (spline)')
+xlabel('Damage')
+ylabel('Strain')

@@ -7,17 +7,21 @@ s.material.B.E  = 1;
 s.material.B.nu = 0.3;
 
 s.mesh.type = 'Square';
-s.mesh.N    = 250;
+s.mesh.N    = 251;
 
-s.hole.type = 'CircleCrack';
-% s.hole.size = {linspace(4/250,0.999,300)};
-s.hole.size = {(4/250):5e-3:0.99};
-s.hole.transSize = 0.05;
-s.hole.pnorm = 'Inf';
+% s.hole.type = 'CircleCrack';
+% s.hole.size = {(4/250):5e-3:0.99};
+% s.hole.transSize = 0.05;
+% s.hole.pnorm = 'Inf';
 
+s.hole.type = 'EllipseSetCrack';
+s.hole.nHoles = 50;
+s.hole.boundaryHole = true;
+s.hole.overlapHole = true;
+s.hole.size = {[2/s.mesh.N:0.01:1],[2/s.mesh.N]};
 
 PFH = TestingPhaseFieldHomogenizerV2(s);
-[mat,hole] = PFH.compute();
+[mat,hole,dens] = PFH.compute();
 
 % figure()
 % surf(s.hole.size{1},s.hole.size{2},squeeze(mat(1,1,1,1,:,:))')
@@ -31,10 +35,11 @@ PFH = TestingPhaseFieldHomogenizerV2(s);
 
 phi = hole;
 input = s;
-save('CircleCrack','mat','phi','input')
-
-[f,df,ddf] = DamageHomogenizationFitter.computePolynomial(7,phi,mat);
-degradation.fun = f;
-degradation.dfun = df;
-degradation.ddfun = ddf;
-save('CircleCrack','mat','phi','degradation')
+save('CSC_bo_50','mat','phi','input','dens')
+% SAVE GIF
+% 
+% [f,df,ddf] = DamageHomogenizationFitter.computePolynomial(9,phi,mat);
+% degradation.fun = f;
+% degradation.dfun = df;
+% degradation.ddfun = ddf;
+% save('ESC_bo_10','mat','phi','degradation')
