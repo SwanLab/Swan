@@ -13,11 +13,12 @@ classdef TimoshenkoProblem < handle
         meshReference
         LHS
         Kel
+        T
         boundaryConditions
         bcApplier
         assembler
         dispFun
-        reactions
+        %reactions
     end
 
     methods (Access = public)
@@ -31,7 +32,7 @@ classdef TimoshenkoProblem < handle
             ss.mesh                 = obj.mesh;
             ss.boundaryConditions   = obj.boundaryConditions;
             obj.bcApplier           = BCApplier(ss);
-            obj.reactions           = obj.computeReactions();
+            %obj.reactions           = obj.computeReactions();
         end
 
         function [u,uCoarse] = apply(obj,r)
@@ -97,7 +98,31 @@ classdef TimoshenkoProblem < handle
         end
 
         function T = computeTransferOperator(obj)
-            
+            coord = obj.meshReference.coord;
+            xmin = min(coord(:,1));  xmax = max(coord(:,1));
+            ymin = min(coord(:,2));  ymax = max(coord(:,2));
+            Lx   = xmax - xmin;
+            xc   = 0.5*(xmin + xmax);
+            yc   = 0.5*(ymin + ymax);               
+
+            xi = 2*(coord(:,1) - xc)'/Lx;           % for the fine point compute the parametric coordinate in [-1,1]
+            y  = coord(:,2) - yc;
+            N  = obj.dispFun.computeShapeFunctions(xi);
+            N  = reshape(N,2,[]);
+            N1 = N(1,:)';  N2 = N(2,:)';
+
+            nNodes = size(coord,1);
+            T  = zeros(2*nNodes,6);
+            ix = 1:2:2*nNodes;                      
+            iy = 2:2:2*nNodes;                      
+            % ux = N1*u1 - y*N1*th1 + N2*u2 - y*N2*th2
+            T(ix,1) = N1;   T(ix,3) = -y.*N1;
+            T(ix,4) = N2;   T(ix,6) = -y.*N2;
+            % uy = N1*w1 + N2*w2
+            T(iy,2) = N1;
+            T(iy,5) = N2;
+
+            obj.T = T;
 
         end
 
@@ -185,21 +210,16 @@ classdef TimoshenkoProblem < handle
         end
 
         function Fcoarse = projectExternalForce(obj,Ffine)
-            Tdef    = obj.RVE.Tdef;
-            Trb     = obj.RVE.Trb;
-            Tt      = (Tdef + Trb)';
-            Fcoarse = Tt*Ffine;
+            Fcoarse = obj.T'*Ffine;
         end
 
         function u = reconstructSolution(obj,uCoarse)
             nElem = obj.mesh.nelem;
-            Tdef  = obj.RVE.Tdef;
-            Trb   = obj.RVE.Trb;
-            T     = Tdef + Trb;
             dofConec = obj.dispFun.getDofConnec();
+            u = zeros(size(obj.T,1),nElem);
             for ielem = 1:nElem
                 uCelem = uCoarse(dofConec(ielem,:));
-                u(:,ielem) =  T*uCelem;
+                u(:,ielem) =  obj.T*uCelem;
             end
         end
 

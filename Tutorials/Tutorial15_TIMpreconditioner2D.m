@@ -31,7 +31,7 @@ classdef Tutorial15_TIMpreconditioner2D < handle
             [obj.boundaryConditionsTim,dirTim]   = obj.createBoundaryConditionsTim();
             obj.bcApplier                        = obj.createBCapplier();
             [LHSr,RHSr]                          = obj.createElasticProblem();
-            Pmult                                = obj.createPreconditioner(iC,lG,bS,iCR,discMesh,LHSr);
+            Pmult                                = obj.createPreconditioner(iC,lG,bS,iCR,discMesh,LHSr,dirTim);
             pcg                                  = obj.createSolver(Pmult,zeros(size(RHSr)),obj.tolResidual);
             [uPCG,residualPCG,~,~]               = pcg.solve(LHSr,RHSr);     
            
@@ -46,7 +46,7 @@ classdef Tutorial15_TIMpreconditioner2D < handle
     methods (Access = private)
 
         function init(obj)
-            obj.nSubdomains             = [10 1]; %nx ny
+            obj.nSubdomains             = [20 1]; %nx ny
             %obj.fileNameEIFEM           = 'DEF_Q4porL_1.mat';
             obj.tolSameNode             = 1e-10;
             obj.solverType              = 'REDUCED';
@@ -64,7 +64,7 @@ classdef Tutorial15_TIMpreconditioner2D < handle
             % s.coord    = EIFEoper.MESH.COOR;
             % s.connec   = EIFEoper.MESH.CN;
             %obj.referenceMesh = Mesh.create(s);
-            obj.referenceMesh = QuadMesh(1,1,10,10);
+            obj.referenceMesh = QuadMesh(1,2,10,20);
             s.coord    = obj.referenceMesh.coord-0.5;
             s.connec   = obj.referenceMesh.connec;
             obj.referenceMesh = Mesh.create(s);
@@ -241,9 +241,9 @@ classdef Tutorial15_TIMpreconditioner2D < handle
              RHS = obj.bcApplier.fullToReducedVectorDirichlet(rhs);
        end
 
-        function Meifem = createTimPreconditioner(obj,bcs,iC,lG,bS,iCR,dMesh)
+        function Meifem = createTimPreconditioner(obj,bcs,iC,lG,bS,iCR,dMesh,dirTim)
             ss.ddDofManager = obj.createDomainDecompositionDofManager(iC,lG,bS,obj.referenceMesh,iCR);
-            ss.EIFEMsolver  = obj.createTimoshProblem(bcs);
+            ss.EIFEMsolver  = obj.createTimoshProblem(dirTim);
             ss.bcApplier    = obj.bcApplier;
             ss.dMesh        = dMesh;
             ss.type         = 'EIFEM';
@@ -308,8 +308,8 @@ classdef Tutorial15_TIMpreconditioner2D < handle
             M = Preconditioner.create(s);
         end
 
-        function Mmult = createPreconditioner(obj,iC,lG,bS,iCR,discMesh,LHSr)
-            Meifem = obj.createTimPreconditioner(obj.boundaryConditionsTim,iC,lG,bS,iCR,discMesh);
+        function Mmult = createPreconditioner(obj,iC,lG,bS,iCR,discMesh,LHSr,dirTim)
+            Meifem = obj.createTimPreconditioner(obj.boundaryConditionsTim,iC,lG,bS,iCR,discMesh,dirTim);
             Milu   = obj.createILUpreconditioner(LHSr);
             Mmult  = obj.createMultiplicativePreconditioner(Milu,Meifem,Milu);
         end
