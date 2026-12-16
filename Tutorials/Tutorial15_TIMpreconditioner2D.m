@@ -46,7 +46,7 @@ classdef Tutorial15_TIMpreconditioner2D < handle
     methods (Access = private)
 
         function init(obj)
-            obj.nSubdomains             = [20 1]; %nx ny
+            obj.nSubdomains             = [200 1]; %nx ny
             %obj.fileNameEIFEM           = 'DEF_Q4porL_1.mat';
             obj.tolSameNode             = 1e-10;
             obj.solverType              = 'REDUCED';
@@ -65,7 +65,7 @@ classdef Tutorial15_TIMpreconditioner2D < handle
             % s.connec   = EIFEoper.MESH.CN;
             %obj.referenceMesh = Mesh.create(s);
             obj.referenceMesh = QuadMesh(1,2,10,20);
-            s.coord    = obj.referenceMesh.coord-0.5;
+            s.coord    = obj.referenceMesh.coord-1;
             s.connec   = obj.referenceMesh.connec;
             obj.referenceMesh = Mesh.create(s);
 
