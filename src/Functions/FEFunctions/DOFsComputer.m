@@ -231,7 +231,7 @@ classdef DOFsComputer < handle
                 ndofsFaces = ndofsFaces + 1;
             elseif ord > 0
                 ndofsFaces = ndofsFaces + obj.mesh.faces.nNodeByFace + obj.mesh.faces.nEdgeByFace*(ord-1);
-                ndofsFaces = ndofsFaces + obj.computeNdofsFaces(ord-d);
+                ndofsFaces = ndofsFaces + obj.computeNdofsFaces(ord);
             end
         end
         
@@ -308,6 +308,8 @@ classdef DOFsComputer < handle
                         ord = 2;
                     case 'P3'
                         ord = 3;
+                    case 'P8'
+                        ord = 8;
                 end
             else
                 ord = order;

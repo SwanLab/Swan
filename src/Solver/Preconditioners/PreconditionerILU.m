@@ -31,7 +31,7 @@ classdef PreconditionerILU < handle
         end
         
         function computeCholeskyFactorization(obj)
-            opts.type     = 'ict';
+            opts.type     = 'nofill';
             opts.droptol  = 1e-3;
             opts.diagcomp = 1e-2;
             L = ichol(obj.LHS, opts);

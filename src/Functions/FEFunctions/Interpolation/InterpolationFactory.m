@@ -18,6 +18,8 @@ classdef InterpolationFactory < handle
                             obj = LineQuadratic(cParams);
                         case 'CUBIC'
                             obj = LineCubic(cParams);
+                        case 'EIGHT'
+                            obj = LineDegree8(cParams);
                         otherwise
                             error('Invalid order for element LINE.');
                     end
@@ -48,6 +50,8 @@ classdef InterpolationFactory < handle
                             obj = QuadrilateralQuadratic(cParams);
                         case 'CUBIC'
                             obj = QuadrilateralCubic(cParams);
+                        case 'EIGHT'
+                            obj = QuadrilateralDegree8(cParams);
                         otherwise
                             error('Invalid order for element QUADRILATERAL.');
                     end

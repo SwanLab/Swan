@@ -42,7 +42,7 @@ classdef Tutorial14_3_EIFEMpreconditioner3D < handle
     methods (Access = private)
 
         function init(obj)
-            obj.nSubdomains             = [5,1,1]; %nx ny
+            obj.nSubdomains             = [5,2,2]; %nx ny
             obj.fileNameEIFEM           = 'DEF_por3D.mat';
             obj.tolSameNode             = 1e-10;
             obj.solverType              = 'REDUCED';
@@ -240,7 +240,7 @@ classdef Tutorial14_3_EIFEMpreconditioner3D < handle
             end
 
             PL.domain    = @(coor) isRight(coor);
-            PL.direction = [3];
+            PL.direction = [2];
             PL.value     = [-0.1];
             pointload = TractionLoad(obj.mesh,PL,'DIRAC');
 
