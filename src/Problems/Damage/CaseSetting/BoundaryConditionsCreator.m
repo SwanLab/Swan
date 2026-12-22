@@ -74,6 +74,8 @@ classdef BoundaryConditionsCreator < handle
                     obj.createBoundaryConditions = @obj.createDisplacementBendingConditions;
                 case 'DisplacementHidrostatic'
                     obj.createBoundaryConditions = @obj.createDisplacementHidrostaticConditions;
+                case 'Cantilever'
+                    obj.createBoundaryConditions = @obj.createDisplacementCantileverConditions;
             end
         end
 
@@ -86,18 +88,18 @@ classdef BoundaryConditionsCreator < handle
 
             isRight = @(coor)  abs(coor(:,1)-max(coor(:,1))) < 1e-12;
             sDir.domain    = @(coor) isRight(coor);
-            sDir.direction = [1];
-            sDir.value     = fVal;
+            sDir.direction = [2];
+            sDir.value     = 0;
             Dir2 = DirichletCondition(obj.mesh,sDir);
 
             sNeum.domain    = @(coor) isRight(coor);
             sNeum.direction = [1];
-            sNeum.value     = 0;
+            sNeum.value     = fVal;
             Neum1 = TractionLoad(obj.mesh,sNeum,'DIRAC');
             % Remember change bMesh{2} in extWorkFunctional
 
             s.mesh         = obj.mesh;
-            s.dirichletFun = [Dir1 Dir2];
+            s.dirichletFun = [Dir Dir2];
             s.pointloadFun = [Neum1];
             s.periodicFun  = [];
             obj.boundaryConditions = BoundaryConditions(s);
@@ -459,6 +461,39 @@ classdef BoundaryConditionsCreator < handle
             s.dirichletFun = [Dir1 Dir2 Dir3 Dir4];
             s.pointloadFun = [];
             s.periodicFun = [];
+            obj.boundaryConditions = BoundaryConditions(s);
+        end
+
+        function createDisplacementCantileverConditions(obj,fVal)
+            xMax    = max(obj.mesh.coord(:,1));
+            yMax    = max(obj.mesh.coord(:,2));
+            isDir   = @(coor)  abs(coor(:,1))==0;
+            isForce = @(coor)  (abs(coor(:,1))==xMax & abs(coor(:,2))>=0.4*yMax & abs(coor(:,2))<=0.6*yMax);
+
+            sDir{1}.domain    = @(coor) isDir(coor);
+            sDir{1}.direction = [1,2];
+            sDir{1}.value     = 0;
+
+            sPL{1}.domain    = @(coor) isForce(coor);
+            sPL{1}.direction = 2;
+            sPL{1}.value     = fVal;
+
+            dirichletFun = [];
+            for i = 1:numel(sDir)
+                dir = DirichletCondition(obj.mesh, sDir{i});
+                dirichletFun = [dirichletFun, dir];
+            end
+            s.dirichletFun = dirichletFun;
+
+            pointloadFun = [];
+            for i = 1:numel(sPL)
+                pl = TractionLoad(obj.mesh, sPL{i}, 'DIRAC');
+                pointloadFun = [pointloadFun, pl];
+            end
+            s.pointloadFun = pointloadFun;
+
+            s.periodicFun  = [];
+            s.mesh         = obj.mesh;
             obj.boundaryConditions = BoundaryConditions(s);
         end
 
