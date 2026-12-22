@@ -36,30 +36,20 @@ classdef TrainedRVE < handle
     methods (Access = private)
 
         function init(obj,data)
-            if ischar(data)
-                load(data);
-                obj.Kcoarse = EIFEoper.Kcoarse;
-                obj.Tdef    = EIFEoper.Tdef;
-                obj.Trb     = EIFEoper.Trb;
-                if isfield(EIFEoper,'U')
-                    obj.T = EIFEoper.T;
+            % data: EIFEoper struct (training or EIFEMParametrization
+            % result) or the name of a .mat file that holds one.
+            if ischar(data) || isstring(data)
+                d    = load(data,'EIFEoper');
+                data = d.EIFEoper;
+            end
+            obj.Kcoarse = data.Kcoarse;
+            obj.Tdef    = data.Tdef;
+            obj.Trb     = data.Trb;
+            optional = {'T','dKcoarse','dUdef','dUrb','dU'};
+            for i = 1:numel(optional)
+                if isfield(data,optional{i})
+                    obj.(optional{i}) = data.(optional{i});
                 end
-                if isfield(EIFEoper,'dKcoarse')
-                    obj.dKcoarse = EIFEoper.dKcoarse;
-                end
-                if isfield(EIFEoper,'dUdef')
-                    obj.dUdef = EIFEoper.dUdef;
-                end
-                if isfield(EIFEoper,'dUrb')
-                    obj.dUrb = EIFEoper.dUrb;
-                end
-                if isfield(EIFEoper,'dU')
-                    obj.dU = EIFEoper.dU;
-                end
-            else
-                obj.Kcoarse = data.Kcoarse;
-                obj.Tdef    = data.Tdef;
-                obj.Trb     = data.Trb;
             end
 
             obj.ndimf   = 2;

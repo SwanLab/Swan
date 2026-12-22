@@ -11,7 +11,10 @@ classdef DomainDecompositionDofManager3D < handle
         nDof
         nReferenceDof
         localGlobalDof
-        interfaceDof        
+        interfaceDof
+        CachedLocalRows
+        CachedColIdx
+        CachedGlobalDest
     end
 
     properties (Access = private)
@@ -42,6 +45,7 @@ classdef DomainDecompositionDofManager3D < handle
             obj.init(cParams)
             obj.createlocalGlobalDofConnec();
             obj.computeLocalInterfaceDof();
+            obj.setupIndices();
         end
 
         function f = scaleInterfaceValues(obj,f,w)
@@ -73,30 +77,24 @@ classdef DomainDecompositionDofManager3D < handle
         end
 
         function fG = AssembleLocal2GlobalVector(obj,fL)
-%             fG   = zeros(obj.nDof,obj.nSubdomains(1)*obj.nSubdomains(2));
+            % Same as sum(obj.local2global(fL),2), without the dense matrix
+            stride  = size(fL,1);
+            readIdx = obj.CachedLocalRows + obj.CachedColIdx*uint32(stride);
+            fG      = accumarray(obj.CachedGlobalDest, fL(readIdx), [obj.nDof, 1]);
+
+            % Equivalent loop version:
+%             fG   = zeros(obj.nDof,1);
 %             ind    = 1;
 %             for kdom = 1:obj.nSubdomains(3)
 %                 for jdom = 1: obj.nSubdomains(2)
 %                     for idom = 1: obj.nSubdomains(1)
 %                         lDof  = obj.localGlobalDof{jdom,idom,kdom}(:,1);
 %                         gDof = obj.localGlobalDof{jdom,idom,kdom}(:,2);
-%                         fG(lDof,ind) = fL(gDof,ind);
+%                         fG(lDof,1) = fG(lDof,1) + fL(gDof,ind);
 %                         ind=ind+1;
 %                     end
 %                 end
 %             end
-            fG   = zeros(obj.nDof,1);
-            ind    = 1;
-            for kdom = 1:obj.nSubdomains(3)
-                for jdom = 1: obj.nSubdomains(2)
-                    for idom = 1: obj.nSubdomains(1)
-                        lDof  = obj.localGlobalDof{jdom,idom,kdom}(:,1);
-                        gDof = obj.localGlobalDof{jdom,idom,kdom}(:,2);
-                        fG(lDof,1) = fG(lDof,1) + fL(gDof,1);
-%                         ind=ind+1;
-                    end
-                end
-            end
         end
 
         function fG = local2global(obj,fL)
@@ -168,6 +166,19 @@ classdef DomainDecompositionDofManager3D < handle
                 localGlobalDofConnec{row,col,kInd} = localGlobalDofConnecDom(2:end,:);
             end
             obj.localGlobalDof = localGlobalDofConnec;
+        end
+
+        function setupIndices(obj)
+            % localGlobalDof is {jdom,idom,kdom}, while the columns of fL run
+            % over idom first, then jdom, then kdom.
+            cells  = permute(obj.localGlobalDof, [2 1 3]);
+            cells  = cells(:);
+            counts = cellfun(@(c) size(c,1), cells);
+            map    = vertcat(cells{:});     % [global dof, local dof]
+            colIdx = repelem((0:numel(cells)-1)', counts);
+            obj.CachedGlobalDest = uint32(map(:,1));
+            obj.CachedLocalRows  = uint32(map(:,2));
+            obj.CachedColIdx     = uint32(colIdx);
         end
 
         function computeLocalInterfaceDof(obj)
