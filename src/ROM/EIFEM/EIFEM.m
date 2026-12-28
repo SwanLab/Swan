@@ -51,7 +51,7 @@ classdef EIFEM < handle
 
         function init(obj,cParams)
             obj.mesh    = cParams.mesh;
-            obj.RVE     = cParams.RVE;
+            obj.RVE     = cParams.RVE;   
             obj.Kel     = repmat(obj.RVE.Kcoarse,[1,1,obj.mesh.nelem]);
             obj.DirCond = cParams.DirCond;
 %             obj.dispFun = LagrangianFunction.create(obj.mesh, obj.RVE.ndimf,'P1');
@@ -89,7 +89,7 @@ classdef EIFEM < handle
         end
 
         function RHS = assembleRHSvector(obj,F)
-            Fcoarse = reshape(F,1,obj.dispFun.nDofsElem,[]);
+            Fcoarse = reshape(F,1,size(obj.Kel,1),[]);
             Fcoarse = squeeze(Fcoarse);
             RHS     = obj.assembleVector(Fcoarse,obj.dispFun);
         end
@@ -142,21 +142,15 @@ classdef EIFEM < handle
         end
 
         function Fcoarse = projectExternalForce(obj,Ffine)
-            Tdef    = obj.RVE.Tdef;
-            Trb     = obj.RVE.Trb;
-            Tt      = (Tdef + Trb)';
-            Fcoarse = Tt*Ffine;
+            Fcoarse = obj.RVE.T'*Ffine;
         end
 
         function u = reconstructSolution(obj,uCoarse)
             nElem = obj.mesh.nelem;
-            Tdef  = obj.RVE.Tdef;
-            Trb   = obj.RVE.Trb;
-            T     = Tdef + Trb;
             dofConec = obj.dispFun.getDofConnec();
             for ielem = 1:nElem
                 uCelem = uCoarse(dofConec(ielem,:));
-                u(:,ielem) =  T*uCelem;
+                u(:,ielem) =  obj.RVE.T*uCelem;
             end
         end
 

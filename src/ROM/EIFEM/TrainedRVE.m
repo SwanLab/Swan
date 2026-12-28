@@ -1,4 +1,13 @@
 classdef TrainedRVE < handle
+    % Coarse operators of a reference cell used online by EIFEM:
+    %   T       : downscaling operator (fine nodal displacements per coarse dof)
+    %   Kcoarse : coarse stiffness matrix
+    %
+    % Input (one of):
+    %   - struct with T and Kcoarse (CoarseOperatorGenerator results,
+    %     OfflineDataProcessor EIFEoper)
+    %   - .mat sample exported by TrainingDataset (T, Kcoarse, mesh, settings)
+    %   - .mat with an EIFEoper struct (old format, may only have Tdef + Trb)
 
     properties (GetAccess = public , SetAccess = private)
         ndimf
@@ -15,20 +24,10 @@ classdef TrainedRVE < handle
         dU
     end
 
-    properties (Access = private)
-
-
-    end
-
-    properties (Access = private)
-
-    end
-
     methods (Access = public)
 
-        function obj = TrainedRVE(filename)
-            obj.init(filename)
-
+        function obj = TrainedRVE(data)
+            obj.init(data)
         end
 
     end
@@ -36,26 +35,42 @@ classdef TrainedRVE < handle
     methods (Access = private)
 
         function init(obj,data)
-            % data: EIFEoper struct (training or EIFEMParametrization
-            % result) or the name of a .mat file that holds one.
-            if ischar(data) || isstring(data)
-                d    = load(data,'EIFEoper');
-                data = d.EIFEoper;
+            op          = obj.readOperators(data);
+            obj.Kcoarse = op.Kcoarse;                 % matrix, or @(mu) for parametric data
+            if isnumeric(obj.Kcoarse)
+                obj.Kcoarse = full(obj.Kcoarse);
             end
-            obj.Kcoarse = data.Kcoarse;
-            obj.Tdef    = data.Tdef;
-            obj.Trb     = data.Trb;
-            optional = {'T','dKcoarse','dUdef','dUrb','dU'};
-            for i = 1:numel(optional)
-                if isfield(data,optional{i})
-                    obj.(optional{i}) = data.(optional{i});
+            obj.T       = obj.computeDownscaling(op);
+            obj.readOptionalOperators(op);
+            obj.ndimf   = 2;
+        end
+
+        function op = readOperators(~,data)
+            if ischar(data) || isstring(data)
+                op = load(data);
+                if isfield(op,'EIFEoper')
+                    op = op.EIFEoper;
+                end
+            else
+                op = data;
+            end
+        end
+
+        function T = computeDownscaling(~,op)
+            if isfield(op,'T')
+                T = op.T;
+            else
+                T = op.Tdef + op.Trb;
+            end
+        end
+
+        function readOptionalOperators(obj,op)
+            names = {'Tdef','Trb','dKcoarse','dUdef','dUrb','dU'};
+            for i = 1:numel(names)
+                if isfield(op,names{i})
+                    obj.(names{i}) = op.(names{i});
                 end
             end
-
-            obj.ndimf   = 2;
-            %             obj.PhiDef  = EIFEoper.RECONSTRUCTION.DEF_DISP.BASIS;
-            %             obj.PhiRb   = EIFEoper.RECONSTRUCTION.RB_DISP.BASIS;
-            %             obj.Grb     = EIFEoper.Grb;
         end
 
     end

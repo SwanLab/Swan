@@ -7,6 +7,7 @@ classdef TrainingDataset < handle
         directory
         saveMAT
         saveCSV
+        meshSettings
     end
 
     methods (Access = public)
@@ -22,8 +23,8 @@ classdef TrainingDataset < handle
             for i = 1:nSamples
                 fprintf('Computing sample %d/%d\n', i, nSamples);
 
-                training = TrainingPreconditioning(obj.cases{i});
-                data = training.compute();
+                generator = CoarseOperatorGenerator(obj.cases{i});
+                data      = generator.compute();
 
                 data.parameterNames  = obj.parameterNames;
                 data.parameterValues = obj.parameterValues(i,:);
@@ -42,8 +43,11 @@ classdef TrainingDataset < handle
             end
 
             if obj.saveMAT
-                obj.exportMAT(samples);
+                fileNames = obj.exportMAT(samples);
+            else
+                fileNames = {};
             end
+            obj.exportInfo(samples, fileNames);
 
             if obj.saveCSV
                 obj.exportCSV(samples);
@@ -61,6 +65,9 @@ classdef TrainingDataset < handle
             obj.directory       = s.directory;
             obj.saveMAT         = s.saveMAT;
             obj.saveCSV         = s.saveCSV;
+            if isfield(s, 'meshSettings')
+                obj.meshSettings = s.meshSettings;
+            end
 
             assert(~isempty(obj.cases), ...
                 'At least one sample is required.');
@@ -73,7 +80,8 @@ classdef TrainingDataset < handle
                 'There must be one name per parameter column.');
         end
 
-        function exportMAT(obj, samples)
+        function fileNames = exportMAT(obj, samples)
+            fileNames = cell(numel(samples), 1);
             for i = 1:numel(samples)
                 data = samples{i};
                 fileName = 'sample';
@@ -83,9 +91,32 @@ classdef TrainingDataset < handle
                     value = strrep(value, '.', '_');
                     fileName = [fileName, '_', name, '_', value];
                 end
-                filePath = fullfile(obj.directory, [fileName, '.mat']);
+                fileNames{i} = [fileName, '.mat'];
+                filePath = fullfile(obj.directory, fileNames{i});
                 save(filePath, '-struct', 'data');
             end
+        end
+
+        function exportInfo(obj, samples, fileNames)
+            % datasetInfo.mat: common settings of the sweep, sample list and
+            % CSV column layout, so the online stage can check compatibility
+            first    = samples{1}.settings;
+            settings = rmfield(first, 'geometry');
+            nParams  = numel(obj.parameterNames);
+            ndim     = first.ndim;
+            nModes   = first.nCoarseModes;
+
+            info.settings        = settings;
+            info.meshSettings    = obj.meshSettings;
+            info.parameterNames  = obj.parameterNames;
+            info.parameterValues = obj.parameterValues;
+            info.fileNames       = fileNames;
+            info.csv.DataT = sprintf(['columns: %d parameters | %d coordinates | ', ...
+                '%d modes x %d components (mode-major)'], nParams, ndim, nModes, ndim);
+            info.csv.DataK = sprintf(['columns: %d parameters | upper triangle of ', ...
+                'Kcoarse (%dx%d) row by row'], nParams, nModes, nModes);
+
+            save(fullfile(obj.directory, 'datasetInfo.mat'), '-struct', 'info');
         end
 
         function exportCSV(obj, samples)

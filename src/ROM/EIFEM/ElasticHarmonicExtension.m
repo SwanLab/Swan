@@ -4,6 +4,10 @@ classdef ElasticHarmonicExtension < handle
     %   Continuous coarse functions   : one patch, the outer boundary.
     %   Discontinuous coarse functions: one patch per boundary face.
     % The coarse functions are ordered patch by patch (see CoarseFunctions).
+    % Optional patchId (one entry per coarse function) gives the patch of
+    % each function when the patches do not all carry the same number of
+    % functions (e.g. solid segments of weak inclusions). By default the
+    % functions are split evenly among the patches.
 
     properties (Access = private)
         mesh
@@ -14,6 +18,7 @@ classdef ElasticHarmonicExtension < handle
         bMesh          % cell of BoundaryMesh (.mesh, .globalConnec)
         nLambda
         lambDofsGlobal
+        patchId
     end
 
     methods (Access = public)
@@ -22,11 +27,10 @@ classdef ElasticHarmonicExtension < handle
             obj.init(cParams);
         end
 
-        function [u, lambda, K, Kc] = solve(obj)
+        function [u, lambda, K] = solve(obj)
             RHS = obj.computeRHS();
             [LHS,K] = obj.computeLHS();
             [u, lambda] = obj.computeSolution(LHS,RHS);
-            Kc  = u.' * K * u;
         end
 
     end
@@ -45,6 +49,18 @@ classdef ElasticHarmonicExtension < handle
                 obj.bMesh     = {obj.bMesh};
             end
             obj.computeLambdaDofs();
+            obj.initPatchId(cParams);
+        end
+
+        function initPatchId(obj, cParams)
+            nD = numel(obj.dirichletFun);
+            if isfield(cParams, 'patchId') && ~isempty(cParams.patchId)
+                obj.patchId = cParams.patchId;
+            else
+                nPatch      = numel(obj.lambdaFun);
+                obj.patchId = repelem(1:nPatch, nD/nPatch);
+            end
+            assert(numel(obj.patchId) == nD, 'One patchId per coarse function is required.');
         end
 
         function computeLambdaDofs(obj)
@@ -86,11 +102,10 @@ classdef ElasticHarmonicExtension < handle
         function RHS = computeRHS(obj)
             uD     = obj.dirichletFun;
             nPatch = numel(obj.lambdaFun);
-            nCoarsePerPatch = numel(uD) / nPatch;
             rDir = zeros(obj.nLambda, numel(uD));
             for iPatch = 1:nPatch
                 lambdaDofs = obj.lambDofsGlobal{iPatch};
-                coarseIds  = (iPatch - 1) * nCoarsePerPatch + (1:nCoarsePerPatch);
+                coarseIds  = find(obj.patchId == iPatch);
                 for iD = coarseIds
                     f  = @(v) DP(v, uD{iD});
                     ri = IntegrateRHS(f, obj.lambdaFun{iPatch}, obj.bMesh{iPatch}.mesh, 'Domain', 2);

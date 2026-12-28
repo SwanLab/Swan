@@ -235,7 +235,7 @@ classdef OfflineDataProcessor < handle
                     s.mesh     = joinedBMesh;
                     s.type     = obj.type;
                     s.order    = obj.Coarseorder;
-                    cf         = CoarseFunctions(s);
+                    cf         = CoarseFunctionsFactory.create(s);
                     f          = cf.compute();
                     nfun = size(f,2);
                     nbd  = size(bMesh,1);
@@ -257,7 +257,7 @@ classdef OfflineDataProcessor < handle
                     s.mesh  = bMesh;
                     s.type  = obj.type;
                     s.order = obj.Coarseorder;
-                    cf      = CoarseFunctions(s);
+                    cf      = CoarseFunctionsFactory.create(s);
                     f       = cf.compute();
                     nfun    = size(f,2);
                     nbd     = size(bMesh,1);

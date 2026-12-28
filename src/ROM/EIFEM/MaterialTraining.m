@@ -6,7 +6,9 @@ classdef MaterialTraining < handle
     end
 
     properties (Access = private)
+        geomFun
         fHandle
+        periodic
         mesh
         dim
         bounds
@@ -38,7 +40,12 @@ classdef MaterialTraining < handle
     methods(Access=private)
         function init(obj,cParams)
             obj.mesh           = cParams.mesh;
+            obj.geomFun        = cParams.geomFun;
             obj.fHandle        = cParams.geomFun.getHandle;
+            obj.periodic       = true;     % false: geometry already in global coordinates
+            if isfield(cParams,'periodic')
+                obj.periodic = cParams.periodic;
+            end
             obj.bounds         = cParams.bounds;
             obj.E1             = cParams.E;
             obj.nu1            = cParams.nu;
@@ -68,6 +75,17 @@ classdef MaterialTraining < handle
         end
 
         function ls=computeLevelSet(obj)
+            if obj.periodic
+                g = obj.createPeriodicGeometry();
+            else
+                g = obj.geomFun;
+            end
+            phiFun       = g.computeLevelSetFunction(obj.mesh);
+            obj.levelSet = phiFun;
+            ls           = phiFun.fValues;
+        end
+
+        function g = createPeriodicGeometry(obj)
             switch obj.mesh.ndim
                 case 2
                     s.type   = 'Periodic';
@@ -82,9 +100,6 @@ classdef MaterialTraining < handle
             s.ymax   = obj.bounds(2);
             s.fBase  = obj.fHandle;
             g        = GeometricalFunction(s);
-            phiFun   = g.computeLevelSetFunction(obj.mesh);
-            obj.levelSet = phiFun;
-            ls       = phiFun.fValues;
         end
 
 

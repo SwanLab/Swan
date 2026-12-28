@@ -329,7 +329,11 @@ classdef GeometricalFunction < handle
 
                 case 'GivenPattern'
                     paramsList = cParams.paramsList(:);
-                    fH = @(x) obj.computePattern(x,paramsList);
+                    combine    = 'min';     % min: holes (negative inside); max: inclusions
+                    if isfield(cParams,'combine')
+                        combine = cParams.combine;
+                    end
+                    fH = @(x) obj.computePattern(x,paramsList,combine);
                     obj.fHandle = fH;
 
                 case 'Auxetic'
@@ -436,14 +440,21 @@ classdef GeometricalFunction < handle
             fH = min(f,[],4);
         end
         
-        function fH = computePattern(x,paramsList)
+        function fH = computePattern(x,paramsList,combine)
             n = numel(paramsList);
             for i = 1:n
-                geomFun = GeometricalFunction2(paramsList(i));
+                geomFun = GeometricalFunction(paramsList(i));
                 fh = geomFun.getHandle();
                 f(:,:,:,i) = fh(x);
             end
-            fH = min(f,[],4);
+            switch combine
+                case 'min'
+                    fH = min(f,[],4);
+                case 'max'
+                    fH = max(f,[],4);
+                otherwise
+                    error('GivenPattern: combine must be ''min'' or ''max''.');
+            end
         end
 
     end

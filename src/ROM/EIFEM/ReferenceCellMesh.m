@@ -1,4 +1,9 @@
-classdef TrainingMesh < handle
+classdef ReferenceCellMesh < handle
+    % Builds the reference cell (RVE) mesh used by the offline generator and
+    % by the online domain. Generated (structured box) or Imported (.mat).
+    % create() returns the background (box) mesh, so the same mesh can be
+    % reused for every sample of a parametric sweep. For Void inclusions the
+    % mesh is cut with ReferenceCellMesh.cut(mesh, geometry).
 
     properties (Access =private)
         meshSource
@@ -10,20 +15,20 @@ classdef TrainingMesh < handle
 
     methods (Access = public)
 
-        function obj = TrainingMesh(s)
+        function obj = ReferenceCellMesh(s)
             obj.init(s);
         end
 
         function mS = create(obj)
             switch obj.meshSource
                 case 'Imported'
-                    mS = obj.TrainingMeshImported();
+                    mS = obj.createImportedMesh();
                 case 'Generated'
                     switch obj.ndim
                         case 2
-                            mS = obj.TrainingMesh2D();
+                            mS = obj.createGeneratedMesh2D();
                         case 3
-                            mS = obj.TrainingMesh3D();
+                            mS = obj.createGeneratedMesh3D();
                         otherwise
                             error('Dimension must be 2 or 3.');
                     end
@@ -34,18 +39,37 @@ classdef TrainingMesh < handle
 
     end
 
+    methods (Access = public, Static)
+
+        function [innerMesh, uMesh] = cut(mesh, geometry)
+            fH               = GeometricalFunction(geometry).getHandle();
+            x                = reshape(mesh.coord', mesh.ndim, 1, []);
+            ls               = fH(x);
+            s.backgroundMesh = mesh;
+            s.boundaryMesh   = mesh.createBoundaryMesh();
+            uMesh            = UnfittedMesh(s);
+            uMesh.compute(ls(:));
+            innerMesh        = uMesh.createInnerMesh();
+        end
+
+    end
+
     %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
     methods (Access = private)
 
         function init(obj,cParams)
             obj.meshSource = cParams.meshSource;
             obj.ndim       = cParams.ndim;
-            obj.nelem      = cParams.nelem;
-            obj.bounds     = cParams.bounds;
-            obj.meshFile   = cParams.meshFile;
+            switch obj.meshSource
+                case 'Generated'
+                    obj.nelem  = cParams.nelem;
+                    obj.bounds = cParams.bounds;
+                case 'Imported'
+                    obj.meshFile = cParams.meshFile;
+            end
         end
 
-        function m= TrainingMeshImported(obj)
+        function m = createImportedMesh(obj)
             data = load(obj.meshFile);
             if isfield(data, 'EIFEoper')
                 s.coord    = data.EIFEoper.MESH.COOR;
@@ -68,7 +92,7 @@ classdef TrainingMesh < handle
         end
 
 
-        function m = TrainingMesh2D(obj)
+        function m = createGeneratedMesh2D(obj)
             n        = obj.nelem;
             x1       = linspace(0,obj.bounds(1),n(1));
             x2       = linspace(0,obj.bounds(2),n(2));
@@ -80,7 +104,7 @@ classdef TrainingMesh < handle
         end
 
 
-        function m = TrainingMesh3D(obj)
+        function m = createGeneratedMesh3D(obj)
             n = obj.nelem;
             m = TetraMesh(obj.bounds(1),obj.bounds(2),obj.bounds(3),n(1),n(2),n(3));
             s.coord  = m.coord;
@@ -119,17 +143,25 @@ classdef TrainingMesh < handle
             minC = min(s.coord);
 
             delta=1E-9;
+            % s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==maxC(3),:) =...
+            %     s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==maxC(3),:)-[delta,0,0];
             s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==maxC(3),:) =...
-                s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==maxC(3),:)-[delta,0,0];
+                s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==maxC(3),:)-[0,0,delta];
 
+            % s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==minC(3),:) =...
+            %     s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==minC(3),:)-[delta,0,0];
             s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==minC(3),:) =...
-                s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==minC(3),:)-[delta,0,0];
+                s.coord(s.coord(:,1)== maxC(1) & s.coord(:,3)==minC(3),:)+[0,0,delta];
 
+            % s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==maxC(3),:) =...
+            %     s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==maxC(3),:)+[delta,0,0];
             s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==maxC(3),:) =...
-                s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==maxC(3),:)+[delta,0,0];
+                s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==maxC(3),:)-[0,0,delta];
 
+            % s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==minC(3),:) =...
+            %     s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==minC(3),:)+[delta,0,0];
             s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==minC(3),:) =...
-                s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==minC(3),:)+[delta,0,0];
+                s.coord(s.coord(:,1)== minC(1) & s.coord(:,3)==minC(3),:)+[0,0,delta];
 
             s.coord(s.coord(:,2)== maxC(2) & s.coord(:,3)==maxC(3),:) =...
                 s.coord(s.coord(:,2)== maxC(2) & s.coord(:,3)==maxC(3),:)-[0,0,delta];

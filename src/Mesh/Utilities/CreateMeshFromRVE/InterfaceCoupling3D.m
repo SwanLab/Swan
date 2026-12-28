@@ -8,6 +8,7 @@ classdef InterfaceCoupling3D < handle
         meshReference
         nSubdomains
         interfaceMeshSubDomain
+        meshSubDomain
         ninterfaces
         tolSameNode
     end
@@ -71,6 +72,7 @@ classdef InterfaceCoupling3D < handle
             obj.meshReference = cParams.meshReference;
             obj.nSubdomains   = cParams.nSubdomains;
             obj.interfaceMeshSubDomain = cParams.interfaceMeshSubDomain;
+            obj.meshSubDomain = cParams.meshSubDomain;
             obj.ninterfaces   = cParams.ninterfaces;
             obj.tolSameNode   = cParams.tolSameNode;
         end
@@ -89,12 +91,16 @@ classdef InterfaceCoupling3D < handle
                 for jDom = 1:nY
                     for iDom = 1:nX
                         for iline=1:ninterface
-                            bdcood    = interfaceMesh{jDom,iDom,kDom}{iline,1}.mesh.coord;
-                            coordBdGl = [coordBdGl;bdcood];
                             %although it says global is in subdomain
                             %conecctivity
                             conecInter = interfaceMesh{jDom,iDom,kDom}{iline,1}.globalConnec;
                             nodeIntSub = reshape(unique(conecInter),[],1);
+                            % coords taken by node id, so they stay aligned with nodeIntSub
+                            % (the boundary mesh may hold extra unused coordinates)
+                            % bdcood    = interfaceMesh{jDom,iDom,kDom}{iline,1}.mesh.coord;
+                            % coordBdGl = [coordBdGl;bdcood];
+                            bdcood    = obj.meshSubDomain{jDom,iDom,kDom}.coord(nodeIntSub,:);
+                            coordBdGl = [coordBdGl;bdcood];
                             nodeIntGl  = nodeIntSub + nnodes*(nX*nY*(kDom-1)+nX*(jDom-1)+iDom-1);
                             GlNodeBd   = [GlNodeBd; nodeIntGl];
                         end

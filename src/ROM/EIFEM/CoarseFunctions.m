@@ -1,26 +1,4 @@
 classdef CoarseFunctions < handle
-    % Coarse (interface) functions prescribed as Dirichlet data on the
-    % boundary of a subdomain.
-    %
-    % Continuous and discontinuous bases are built by the same algorithm.
-    % The boundary is split into "patches" (boundary meshes). On each patch
-    % the functions are vector-valued tensor-product Lagrange polynomials
-    %
-    %     f_{a,c}(x) = N_a(xi(x)) e_c,   N_a = prod_{d in active} L_{a_d}(xi_d),
-    %
-    % where xi maps the bounding box of the patch onto [-1,1]^nActive and the
-    % active axes are the non-degenerate directions of that box.
-    %
-    %   Continuous   : 1 patch = outer boundary of the box (closed surface;
-    %                  see Mesh.createBoxBoundaryMesh).
-    %                  All ndim axes are active; tensor nodes strictly inside
-    %                  the box are dropped, since their shape functions
-    %                  vanish on the boundary.
-    %   Discontinuous: 1 patch per boundary face. The ndim-1 in-face axes are
-    %                  active; every tensor node is kept and each function is
-    %                  supported on its own face only.
-    %
-    % Ordering of the output: patch -> node -> component.
 
     properties (Access = private)
         patches  % cell array of boundary meshes
@@ -28,6 +6,7 @@ classdef CoarseFunctions < handle
         ndim
         order
         type     % 'Continuous' / 'Discontinuous'
+        solidNodes % (optional, 2D discontinuous) cell, one entry per patch
     end
 
     methods (Access = public)
@@ -41,14 +20,18 @@ classdef CoarseFunctions < handle
             fP     = cell(1, nPatch);
             idP    = cell(1, nPatch);
             for p = 1:nPatch
-                fP{p}  = obj.createPatchFunctions(obj.patches{p});
+                if obj.useSolidSegments(p)
+                    fP{p} = obj.createSolidSegmentFunctions(obj.patches{p}, obj.solidNodes{p});
+                else
+                    fP{p} = obj.createPatchFunctions(obj.patches{p});
+                end
                 idP{p} = p*ones(1, numel(fP{p}));
             end
             f       = [fP{:}];
             patchId = [idP{:}];
         end
 
-        function f = getAnalytical(obj)
+        function [f, patchId] = getAnalytical(obj)
             [fH, patchId] = obj.compute();
             f = cell(1, numel(fH));
             for i = 1:numel(fH)
@@ -67,6 +50,7 @@ classdef CoarseFunctions < handle
                 obj.type = validatestring(cParams.type, {'Continuous', 'Discontinuous'});
             end
             if isfield(cParams, 'order'), obj.order = cParams.order; end
+            if isfield(cParams, 'solidNodes'), obj.solidNodes = cParams.solidNodes; end
             obj.createPatches(cParams.mesh);
             obj.ndim = obj.patches{1}.ndim;
         end
@@ -114,6 +98,51 @@ classdef CoarseFunctions < handle
             end
         end
 
+        function itIs = useSolidSegments(obj, p)
+            itIs = ~isempty(obj.solidNodes) && ~obj.isClosed && obj.ndim == 2;
+            if itIs && numel(obj.solidNodes) ~= numel(obj.patches)
+                error('CoarseFunctions:solidNodes', 'One solidNodes entry per patch is required.');
+            end
+            itIs = itIs && ~isempty(obj.solidNodes{p});
+        end
+
+        function f = createSolidSegmentFunctions(obj, mesh, solidNodes)
+            [~, dir] = max(max(mesh.coord) - min(mesh.coord)); % side direction
+            sMin = min(mesh.coord(:,dir));
+            sMax = max(mesh.coord(:,dir));
+            ext  = mesh.coord(solidNodes, dir)';               % solid/weak transitions
+            g    = obj.createSolidSegmentBasis(ext, sMin, sMax);
+            f    = cell(1, numel(g)*obj.ndim);
+            n    = 1;
+            for i = 1:numel(g)
+                N = @(x) g{i}(x(dir,:,:));
+                for c = 1:obj.ndim
+                    f{n} = CoarseFunctions.createVectorFunction(N, c, obj.ndim);
+                    n    = n + 1;
+                end
+            end
+        end
+
+        function g = createSolidSegmentBasis(obj, ext, sMin, sMax)
+            tol = 1e-10 * (sMax - sMin);
+            ext = CoarseFunctions.mergeCoincidentPoints(sort(ext), tol);
+            if mod(numel(ext), 2) ~= 0
+                error('CoarseFunctions: odd number of solid/weak transition points on a boundary.');
+            end
+            bp = unique([sMin, ext, sMax]); % all breakpoints along the side
+            xi = linspace(-1, 1, obj.order + 1);
+            g  = {};
+            for iSeg = 1:numel(ext)/2
+                a = ext(2*iSeg - 1);
+                b = ext(2*iSeg);
+                left  = max(bp(bp < a - tol)); if isempty(left),  left  = a; end
+                right = min(bp(bp > b + tol)); if isempty(right), right = b; end
+                for i = 1:obj.order + 1
+                    g{end+1} = @(s) CoarseFunctions.solidSegmentShape(s, a, b, left, right, xi, i); %#ok<AGROW>
+                end
+            end
+        end
+
         function nodes = computeTensorNodes(obj, nAxes)
             % Multi-indices (rows) of the Lagrange nodes used on a patch.
             if obj.isClosed
@@ -140,6 +169,32 @@ classdef CoarseFunctions < handle
             e    = zeros(ndim, 1);
             e(c) = 1;
             f    = @(x) e .* N(x);
+        end
+
+        function v = solidSegmentShape(s, a, b, left, right, xi, i)
+            v  = zeros(size(s));
+            in = s >= a & s <= b;
+            t  = 2*(s(in) - a)/(b - a) - 1;
+            v(in) = CoarseFunctions.lagrangeBasis(t, xi, i);
+            if i == 1 && left < a                 % ramp into the weak zone on the left
+                m = s >= left & s < a;
+                v(m) = (s(m) - left)/(a - left);
+            end
+            if i == numel(xi) && right > b        % ramp into the weak zone on the right
+                m = s > b & s <= right;
+                v(m) = (right - s(m))/(right - b);
+            end
+        end
+
+        function ext = mergeCoincidentPoints(ext, tol)
+            k = 1;
+            while k < numel(ext)
+                if ext(k+1) - ext(k) < tol
+                    ext(k:k+1) = [];
+                else
+                    k = k + 1;
+                end
+            end
         end
 
         function val = lagrangeBasis(s, nodes, i)
