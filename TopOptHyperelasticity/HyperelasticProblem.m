@@ -12,6 +12,8 @@ classdef HyperelasticProblem < handle
         boundaryConditions
         material
         functional
+        tolerance % to rebuild the functional every time the material changes
+        maxIter % "..."
     end
 
     properties (Access = private)
@@ -48,15 +50,10 @@ classdef HyperelasticProblem < handle
 
         function p = solveAdjoint(obj,f) % new
             free = obj.boundaryConditions.free_dofs;
-        
             K = obj.tangent;
-        
             pVec = zeros(obj.uFun.nDofs,1);
-        
             pVec(free) = -(K(free,free)'\f(free));
-        
             p = LagrangianFunction.create(obj.mesh,obj.mesh.ndim,'P1');
-        
             p.setFValues(reshape(pVec,obj.mesh.ndim,[])');
         end
 
@@ -74,6 +71,8 @@ classdef HyperelasticProblem < handle
             obj.boundaryConditions = cParams.boundaryConditions;
             obj.material           = cParams.material;
             obj.functional         = cParams.functional;
+            obj.tolerance = cParams.tolerance;
+            obj.maxIter   = cParams.maxIter; 
         end
 
         function setMonitoring(obj,cParams)

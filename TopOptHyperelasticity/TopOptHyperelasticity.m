@@ -89,8 +89,7 @@ classdef TopOptHyperelasticity < handle
             obj.matProp.lambda = @(rho) obj.matProp.kappa(rho) - (2/N)*obj.matProp.mu(rho);
             I      = ConstantFunction.create(eye4D(N),obj.mesh);
             IxI    = ConstantFunction.create(kronEye(N),obj.mesh);
-            obj.material  = @(rho) 2*obj.matProp.mu(rho{1}).*I + obj.matProp.lambda(rho{1}).*IxI;
-            % obj.material = @(rho) struct('mu', mu(rho), 'kappa', kappa(rho), 'lambda', lambda(rho)); % new
+            obj.material = @(rho) struct('mu',obj.matProp.mu(rho{1}),'lambda',obj.matProp.lambda(rho{1}), 'type','Neohookean');
 
             dmu     = @(rho) SimpAllInterpolator.computeMuDerivative(muA,muB,kappaA,kappaB,rho,N); dmu = @(rho) Expand(dmu(rho),4);
             dkappa  = @(rho) SimpAllInterpolator.computeKappaDerivative(muA,muB,kappaA,kappaB,rho,N); dkappa = @(rho) Expand(dkappa(rho),4);
