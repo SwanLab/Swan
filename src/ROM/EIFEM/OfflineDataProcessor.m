@@ -11,6 +11,7 @@ classdef OfflineDataProcessor < handle
         dirac
         type
         material
+        coarseCoord   % coarse nodes of the cell, only for ContinuousWeak
     end
 
     methods (Access = public)
@@ -21,8 +22,11 @@ classdef OfflineDataProcessor < handle
 
         function EIFEoper = computeROMbasis(obj)
             obj.LHS              = obj.computeLHS();
-            bMesh                = obj.mesh.createBoundaryMesh();
-            
+            bMesh                = obj.createBoundaryMesh();
+            if strcmp(obj.type,'ContinuousWeak')
+                obj.equilibrateSnapshots(bMesh);
+            end
+
             [uDef,uRB,PhiD,PhiR] = obj.createReducedDispBasis();
             [LMdef,LMrb]         = obj.createLagrangeMultBasis(PhiD,uRB,bMesh);
             Vfun                 = obj.createInterfaceModesFun(bMesh);
@@ -81,6 +85,9 @@ classdef OfflineDataProcessor < handle
             obj.Coarseorder     = cParams.Coarseorder; 
             obj.type            = cParams.type;
             obj.material        = cParams.material;
+            if isfield(cParams,'coarseCoord')
+                obj.coarseCoord = cParams.coarseCoord;
+            end
 
             if isfield(cParams,'dirac')
                 obj.dirac = cParams.dirac;
@@ -228,11 +235,35 @@ classdef OfflineDataProcessor < handle
         end
 
 
+        function bMesh = createBoundaryMesh(obj)
+            if strcmp(obj.type,'ContinuousWeak')
+                bMesh = obj.mesh.createBoxBoundaryMesh();   % closed boundary, corners included (as in EIFEMTraining)
+            else
+                bMesh = obj.mesh.createBoundaryMesh();
+            end
+        end
+
+        function equilibrateSnapshots(obj,bMesh)
+            % Interior of the snapshots in equilibrium with the stiffness of the
+            % isolated cell (the training one sees the neighbouring cells)
+            nodes      = unique(bMesh{1}.globalConnec(:))';
+            ndim       = obj.mesh.ndim;
+            bDofs      = reshape(ndim*(nodes-1) + (1:ndim)',[],1);
+            iDofs      = setdiff((1:size(obj.LHS,1))',bDofs);
+            u          = obj.fValuesTraining;
+            u(iDofs,:) = -obj.LHS(iDofs,iDofs)\(obj.LHS(iDofs,bDofs)*u(bDofs,:));
+            obj.fValuesTraining = u;
+        end
+
         function Vfun = createInterfaceModesFun(obj,bMesh)
             switch obj.type
-                case 'Continuous'
-                    joinedBMesh= obj.mesh.createSingleBoundaryMesh();
-                    s.mesh     = joinedBMesh;
+                case {'Continuous','ContinuousWeak'}
+                    if strcmp(obj.type,'ContinuousWeak')
+                        s.mesh        = bMesh;
+                        s.coarseCoord = obj.coarseCoord;
+                    else
+                        s.mesh        = obj.mesh.createSingleBoundaryMesh();
+                    end
                     s.type     = obj.type;
                     s.order    = obj.Coarseorder;
                     cf         = CoarseFunctionsFactory.create(s);

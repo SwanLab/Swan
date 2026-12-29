@@ -175,7 +175,8 @@ classdef EIFEMTraining < handle
                 s.solidNodes = obj.computeSolidNodes(bMesh);
             end
             if strcmp(obj.type,'ContinuousWeak')
-                s.coarseCoord = obj.computeCoarseCoord();
+                xCell         = obj.computeCoarseCoord();          % coarse nodes of the reference cell
+                s.coarseCoord = obj.replicateCoarseCoord(xCell);   % repeated along the training domain
             end
             cf            = CoarseFunctionsFactory.create(s);
             [dF, patchId] = cf.getAnalytical();
@@ -184,7 +185,10 @@ classdef EIFEMTraining < handle
                 coarseCoord = obj.computeSegmentCoord(bMesh, s.solidNodes);
             end
             if strcmp(obj.type,'ContinuousWeak')
-                coarseCoord = cf.getCoarseCoord();
+                s.mesh        = obj.refMesh.createBoxBoundaryMesh();
+                s.coarseCoord = xCell;
+                cfCell        = CoarseFunctionsFactory.create(s);
+                coarseCoord   = cfCell.getCoarseCoord();           % sorted nodes of the cell
             end
         end
 
@@ -202,12 +206,12 @@ classdef EIFEMTraining < handle
         end
 
         function xC = computeCoarseCoord(obj)
-            x          = obj.meshDomain.coord;
+            x          = obj.refMesh.coord;
             lo         = min(x);  hi = max(x);
             corners    = [lo; hi(1) lo(2); hi; lo(1) hi(2)];
             dist       = min(pdist2(corners, x), [], 2);
             corners    = corners(dist < 1e-6*max(hi - lo), :);
-            bSide      = obj.createSideMeshes(obj.meshDomain);
+            bSide      = obj.createSideMeshes(obj.refMesh);
             solidNodes = obj.computeSolidNodes(bSide);
             xC         = corners;
             for k = 1:numel(bSide)
@@ -217,6 +221,23 @@ classdef EIFEMTraining < handle
                 isNext = ismember(xEnds, xSide(iC,:), 'rows');
                 xC     = [xC; xEnds(~isNext,:)]; 
             end
+        end
+
+        function xD = replicateCoarseCoord(obj, xCell)
+            % Copies of the cell coarse nodes on the boundary of the training domain
+            L   = max(obj.refMesh.coord) - min(obj.refMesh.coord);
+            lo  = min(obj.meshDomain.coord);
+            hi  = max(obj.meshDomain.coord);
+            n   = round((hi - lo)./L);
+            tol = 1e-8*max(hi - lo);
+            xD  = zeros(0,2);
+            for i = 1:n(1)
+                for j = 1:n(2)
+                    xD = [xD; xCell + [i-1, j-1].*L]; %#ok<AGROW>
+                end
+            end
+            onBox = any(abs(xD - lo) < tol | abs(xD - hi) < tol, 2);
+            xD    = uniquetol(xD(onBox,:), 1e-8, 'ByRows', true);
         end
 
         function solidNodes = computeSolidNodes(obj, bMesh)
