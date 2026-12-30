@@ -1,0 +1,10 @@
+MATLAB 25.2.0.2998904 (R2025b)
+
+   Malla      Nodos     Smax [MPa]       vs 309     vs Ansys     u max [mm]
+      20       1680          308.6        -0.1%        -0.8%          0.421
+      40       6560          314.8         1.9%         1.2%          0.421
+      80      25920          313.5         1.5%         0.8%          0.422
+
+Fuerza aplicada en el borde derecho:    6720.0 N
+Fuerza que llega al borde izquierdo:    6720.1 N
+Posicion del maximo: x = 0.00 mm, y = -7.93 mm

@@ -1,0 +1,4 @@
+MATLAB 25.2.0.2998904 (R2025b)
+Tiempo 2.5 s
+Estado: OK
+Aviso: 
