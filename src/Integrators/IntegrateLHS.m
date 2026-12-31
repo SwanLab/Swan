@@ -9,8 +9,9 @@ function LHS = IntegrateLHS(f,test,trial,mesh,type,quadOrder)
             lhs = integrateElementalLHS(f,test,trial,mesh,quadOrder);
             LHS = assembleMatrix(lhs,test,trial);
         case 'Boundary'
-            [bMesh, l2g] = mesh.createSingleBoundaryMesh();
-            [bTest,bTrial,iGlob,jGlob] = restrictTestTrialToBoundary(test,trial,l2g);
+            bMesh          = mesh.createSingleBoundaryMesh();
+            [bTest,iGlob]  = restrictFunc(test);
+            [bTrial,jGlob] = restrictFunc(trial);
             lhsLoc = IntegrateLHS(f,bTest,bTrial,bMesh,'Domain',quadOrder);
             [iLoc,jLoc,vals] = find(lhsLoc);
             LHS = sparse(iGlob(iLoc),jGlob(jLoc),vals, test.nDofs,trial.nDofs);
@@ -59,23 +60,11 @@ function A = assembleMatrix(Aelem,f1,f2)
     A = sparse(rowIdx, colIdx, values, nDofs1, nDofs2);
 end
 
-function [bTest, bTrial, iGlob, jGlob] = restrictTestTrialToBoundary(test, trial, l2g)
-    lastDofs = (l2g * test.ndimf)';
-    l2g_dof = zeros(length(lastDofs),test.ndimf);
-    for i = 1:test.ndimf
-        l2g_dof(:,i) = lastDofs - (test.ndimf-i);
-    end
-    [bTest, iGlob] = restrictFunc(test,l2g_dof);
-    [bTrial,jGlob] = restrictFunc(trial,l2g_dof);
-end
-
-function [bFunc, gFunc] = restrictFunc(func,l2g_map)
+function [bFunc, dofs] = restrictFunc(func)
     if func.mesh.kFace == 0
-        bFunc = func.restrictToBoundary();
-        l2g_map = reshape(l2g_map',[],1);
-        gFunc = @(iLoc) l2g_map(iLoc);
-    else
+        [bFunc, dofs] = func.restrictToBoundary();
+    else % Already defined on the boundary
         bFunc = func;
-        gFunc = @(iLoc) iLoc;
+        dofs  = 1:func.nDofs;
     end
 end

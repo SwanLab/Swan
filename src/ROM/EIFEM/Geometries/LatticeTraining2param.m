@@ -4,6 +4,9 @@ classdef LatticeTraining2param < handle
     % share the same width, h1 = h2).
     %
     %   t    = LatticeTraining2param(s);   % s.h, s.tFrame optional overrides
+    %                                      % s.meshGenerator optional, default
+    %                                      % @meshLattice2param (e.g.
+    %                                      % @meshLattice2paramConforming)
     %   data = t.compute();
     %
     % data is a struct array with one EIFE operator per training sample,
@@ -25,6 +28,7 @@ classdef LatticeTraining2param < handle
         domainIndices
         basisType
         dirac
+        meshGenerator
     end
 
     methods (Access = public)
@@ -70,8 +74,12 @@ classdef LatticeTraining2param < handle
             obj.domainIndices = [3 3];
             obj.basisType     = 'Continuous';
             obj.dirac         = true;
+            obj.meshGenerator = @meshLattice2param;
             if isfield(cParams,'h'),      obj.h1     = cParams.h;      end
             if isfield(cParams,'tFrame'), obj.tFrame = cParams.tFrame; end
+            if isfield(cParams,'meshGenerator')
+                obj.meshGenerator = cParams.meshGenerator;
+            end
             obj.h2 = obj.h1;
         end
 
@@ -119,7 +127,7 @@ classdef LatticeTraining2param < handle
         end
 
         function mesh = createReferenceMesh(obj,h1,h2,tFrame)
-            mesh = meshLattice2param(obj.Length/2,tFrame,h1,h2,obj.Nr,obj.Ntheta);
+            mesh = obj.meshGenerator(obj.Length/2,tFrame,h1,h2,obj.Nr,obj.Ntheta);
         end
 
     end

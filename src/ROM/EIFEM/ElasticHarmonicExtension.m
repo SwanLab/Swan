@@ -4,6 +4,12 @@ classdef ElasticHarmonicExtension < handle
     %   Continuous coarse functions   : one patch, the outer boundary.
     %   Discontinuous coarse functions: one patch per boundary face.
     % The coarse functions are ordered patch by patch (see CoarseFunctions).
+    %
+    % uFun can be Lagrangian, modal or rigid body. solve returns its dofs: nodal
+    % values if Lagrangian, one coefficient per mode otherwise.
+    % lambdaFun can be:
+    %   a cell, one function per patch   : independent multipliers per patch.
+    %   one modal or rigid body function : the same modes shared by all patches.
     % Optional patchId (one entry per coarse function) gives the patch of
     % each function when the patches do not all carry the same number of
     % functions (e.g. solid segments of weak inclusions). By default the
@@ -42,13 +48,15 @@ classdef ElasticHarmonicExtension < handle
             obj.uFun         = cParams.uFun;
             obj.material     = cParams.material;
             obj.dirichletFun = cParams.dirichletFun;
-            obj.lambdaFun    = cParams.lambdaFun;
             obj.bMesh        = cParams.bMesh;
-            if ~iscell(obj.lambdaFun)
-                obj.lambdaFun = {obj.lambdaFun};
-                obj.bMesh     = {obj.bMesh};
+            if ~iscell(obj.bMesh)
+                obj.bMesh = {obj.bMesh};
             end
-            obj.computeLambdaDofs();
+            if iscell(cParams.lambdaFun)
+                obj.setIndependentMultipliers(cParams.lambdaFun);
+            else
+                obj.setSharedMultiplier(cParams.lambdaFun);
+            end
             obj.initPatchId(cParams);
         end
 
@@ -63,14 +71,22 @@ classdef ElasticHarmonicExtension < handle
             assert(numel(obj.patchId) == nD, 'One patchId per coarse function is required.');
         end
 
-        function computeLambdaDofs(obj)
+        function setIndependentMultipliers(obj, lambda)
+            obj.lambdaFun = lambda;
             offset = 0;
-            for i = 1:numel(obj.lambdaFun)
-                nLi = obj.lambdaFun{i}.nDofs;
+            for i = 1:numel(lambda)
+                nLi = lambda{i}.nDofs;
                 obj.lambDofsGlobal{i} = offset + (1:nLi);
                 offset = offset + nLi;
             end
             obj.nLambda = offset;
+        end
+
+        function setSharedMultiplier(obj, lambda)
+            for i = 1:numel(obj.bMesh)
+                [obj.lambdaFun{i}, obj.lambDofsGlobal{i}] = lambda.restrictToBoundary(obj.bMesh{i});
+            end
+            obj.nLambda = lambda.nDofs;
         end
 
         function K = computeKfine(obj)
@@ -89,12 +105,12 @@ classdef ElasticHarmonicExtension < handle
         function C = computeCouplingMatrix(obj)
             f = @(u, v) DP(v, u);
             C = sparse(obj.uFun.nDofs, obj.nLambda);
-            [uBfun, iGlob] = obj.restrictToBoundary(obj.uFun);
-            for i = 1:numel(obj.lambdaFun)
+            for i = 1:numel(obj.bMesh)
+                [uB, iGlob] = obj.uFun.restrictToBoundary(obj.bMesh{i});
                 jGlob  = obj.lambDofsGlobal{i};
-                lhsLoc = IntegrateLHS(f, uBfun{i}, obj.lambdaFun{i}, obj.bMesh{i}.mesh, 'Domain', 2);
+                lhsLoc = IntegrateLHS(f, uB, obj.lambdaFun{i}, obj.bMesh{i}.mesh, 'Domain', 2);
                 [iLoc, jLoc, vals] = find(lhsLoc);
-                Ci = sparse(iGlob{i}(iLoc), jGlob(jLoc), vals, obj.uFun.nDofs, obj.nLambda);
+                Ci = sparse(iGlob(iLoc), jGlob(jLoc), vals, obj.uFun.nDofs, obj.nLambda);
                 C  = C + Ci;
             end
         end
@@ -120,24 +136,6 @@ classdef ElasticHarmonicExtension < handle
             sol = LHS \ RHS;
             u      = sol(1:obj.uFun.nDofs, :);
             lambda = -sol(obj.uFun.nDofs+1:end, :);
-        end
-
-        function [bFun, gFunc] = restrictToBoundary(obj, fun)
-            bFun  = cell(1, numel(obj.bMesh));
-            gFunc = bFun;
-            for i = 1:numel(obj.bMesh)
-                l2g      = unique(obj.bMesh{i}.globalConnec(:));
-                lastDofs = (l2g * fun.ndimf)';
-                l2gdof   = zeros(length(lastDofs), fun.ndimf);
-                for j = 1:fun.ndimf
-                    l2gdof(:, j) = lastDofs - (fun.ndimf - j);
-                end
-                bFun{i} = LagrangianFunction.create(obj.bMesh{i}.mesh, fun.ndimf, fun.order);
-                val = fun.fValues(l2gdof);
-                bFun{i}.setFValues(val);
-                l2g_map  = reshape(l2gdof', [], 1);
-                gFunc{i} = @(iLoc) l2g_map(iLoc);
-            end
         end
 
     end

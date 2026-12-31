@@ -20,8 +20,8 @@ switch class(sample)
                 rhs = integrateElementalRHS(f,test,mesh,quadOrder);
                 RHS = assembleVector(rhs, test);
             case 'Boundary'
-                [bMesh, l2g]  = mesh.createSingleBoundaryMesh();
-                [bTest,iGlob] = restrictTestToBoundary(test,l2g);
+                bMesh         = mesh.createSingleBoundaryMesh();
+                [bTest,iGlob] = restrictFunc(test);
                 rhsLoc = IntegrateRHS(f,bTest,bMesh,'Domain',quadOrder);
                 [iLoc,~,vals] = find(rhsLoc);
                 RHS = sparse(iGlob(iLoc),1,vals, test.nDofs,1);
@@ -50,22 +50,11 @@ Felem = Felem';
 F = sparse(rowIdx, 1, Felem(:), nDofs, 1);
 end
 
-function [bTest, iGlob] = restrictTestToBoundary(test, l2g)
-    lastDofs = (l2g * test.ndimf)';
-    l2g_dof = zeros(length(lastDofs),test.ndimf);
-    for i = 1:test.ndimf
-        l2g_dof(:,i) = lastDofs - (test.ndimf-i);
-    end
-    [bTest, iGlob] = restrictFunc(test,l2g_dof);
-end
-
-function [bFunc, gFunc] = restrictFunc(func,l2g_map)
+function [bFunc, dofs] = restrictFunc(func)
     if func.mesh.kFace == 0
-        bFunc = func.restrictToBoundary();
-        l2g_map = reshape(l2g_map',[],1);
-        gFunc = @(iLoc) l2g_map(iLoc);
-    else
+        [bFunc, dofs] = func.restrictToBoundary();
+    else % Already defined on the boundary
         bFunc = func;
-        gFunc = @(iLoc) iLoc;
+        dofs  = 1:func.nDofs;
     end
 end

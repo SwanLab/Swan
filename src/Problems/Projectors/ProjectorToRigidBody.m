@@ -1,24 +1,25 @@
 classdef ProjectorToRigidBody < Projector
 
     properties (Access = private)
+        mesh
         refPoint
     end
 
     methods (Access = public)
 
         function obj = ProjectorToRigidBody(cParams)
-%             obj.init(cParams);
+            obj.mesh     = cParams.mesh;
             obj.refPoint = cParams.refPoint;
         end
 
         function xFun = project(obj, x)
-            LHS = obj.computeLHS(x);
+            LHS = obj.computeLHS();
             RHS = obj.computeRHS(x);
-            xProj = LHS\RHS;
-            s.mesh    = x.mesh;
-            s.fvalues = xProj;
+            xProj = full(LHS\RHS);
+            s.mesh     = obj.mesh;
+            s.fValues  = xProj;
             s.refPoint = obj.refPoint;
-            s.ndimf   = x.ndimf;
+            s.ndimf    = x.ndimf;
             xFun = RigidBodyFunction(s);
         end
 
@@ -26,56 +27,17 @@ classdef ProjectorToRigidBody < Projector
 
     methods (Access = private)
 
-        function LHS = computeLHS(obj,x)
-            mesh     = x.mesh;
-            refPoint = obj.refPoint;
-            test  = RigidBodyFunction.create(mesh,refPoint);
-            quad  = obj.createRHSQuadrature(test);
-            xV    = quad.posgp;
-            dV    = x.mesh.computeDvolume(quad);
-            ngaus = quad.ngaus;
-            basisTest  = test.evaluateBasisFunctions(xV);
-            basisTrial = basisTest;
-            nbasis     = size(basisTest,2);
-            LHS   = zeros(nbasis);
-            nFlds = test.ndimf;
-            for i = 1:nbasis
-                for j = 1:nbasis
-                    for iField = 1:nFlds
-                        basisProd = squeeze(basisTest{i}(iField,:,:).*basisTrial{j}(iField,:,:));
-                        LHS(i,j)  = LHS(i,j) + sum(basisProd.*dV,'all');
-                    end
-                end
-            end
+        function LHS = computeLHS(obj)
+            test  = RigidBodyFunction.create(obj.mesh,obj.refPoint);
+            trial = RigidBodyFunction.create(obj.mesh,obj.refPoint);
+            f   = @(u,v) DP(v,u);
+            LHS = IntegrateLHS(f,test,trial,obj.mesh,'Domain',3);
         end
 
         function RHS = computeRHS(obj,fun)
-            mesh     = fun.mesh;
-            refPoint = obj.refPoint;
-
-            test  = RigidBodyFunction.create(mesh,refPoint);
-
-            quad = obj.createRHSQuadrature(fun);
-            xV = quad.posgp;
-            dV = fun.mesh.computeDvolume(quad);
-
-            basisTest  = test.evaluateBasisFunctions(xV);
-            nbasis     = size(basisTest,2);
-
-            nGaus = quad.ngaus;
-            nFlds = fun.ndimf;
-
-            fGaus = fun.evaluate(xV);
-            f     = zeros(nbasis,1);
-
-            for i = 1:nbasis
-                for iField = 1:nFlds
-                    int = squeeze(basisTest{i}(iField,:,:).*fGaus(iField,:,:));
-                    f(i) = f(i) + sum(int.*dV,'all');
-                end
-            end
-
-            RHS = f;
+            test = RigidBodyFunction.create(obj.mesh,obj.refPoint);
+            f    = @(v) DP(fun,v);
+            RHS  = IntegrateRHS(f,test,obj.mesh,'Domain',3);
         end
 
         function q = createRHSQuadrature(obj, fun)

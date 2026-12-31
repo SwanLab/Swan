@@ -6,8 +6,14 @@ classdef RigidBodyFunction < BaseFunction
         basisFunctions
     end
 
+    properties (GetAccess = public, SetAccess = private)
+        fValues   % one coefficient per rigid body mode
+        nDofs
+        nDofsElem
+    end
+
     properties (Access = private)
-        fvalues
+        basisGradients
         refPoint
         %         mesh
 
@@ -24,15 +30,41 @@ classdef RigidBodyFunction < BaseFunction
         function obj = RigidBodyFunction(cParams)
             obj.init(cParams)
             obj.computeBasisFunctions();
+            obj.computeBasisGradients();
+        end
+
+        function setFValues(obj,fV)
+            obj.fValues = fV;
+            obj.fxVOld  = [];
+        end
+
+        function gradF = computeGrad(obj,xV) % ndim x ndimf, as in LagrangianFunction
+            gradF = 0;
+            for i = 1:obj.nbasis
+                gradI = pagetranspose(obj.evaluateBasisGrad(i,xV));
+                gradF = gradF + obj.fValues(i)*gradI;
+            end
+        end
+
+        function c = getDofConnec(obj) % Modes are global: every element sees all of them
+            c = repmat(1:obj.nbasis,[obj.mesh.nelem 1]);
+        end
+
+        function phiI = evaluateBasis(obj,iDof,xV)
+            phiI = obj.basisFunctions{iDof}.evaluate(xV);
+        end
+
+        function gradI = evaluateBasisGrad(obj,iDof,xV) % ndimf x ndim
+            gradI = repmat(obj.basisGradients{iDof},[1 1 size(xV,2) obj.mesh.nelem]);
         end
 
 %         function fxV = evaluateNew(obj, xGLoc)
 %             phiU = obj.basisFunctions{1}.evaluate(xGLoc);
 %             phiV = obj.basisFunctions{2}.evaluate(xGLoc);
 %             phiT = obj.basisFunctions{3}.evaluate(xGLoc);
-%             u     = obj.fvalues(1);
-%             v     = obj.fvalues(2);
-%             theta = obj.fvalues(3);
+%             u     = obj.fValues(1);
+%             v     = obj.fValues(2);
+%             theta = obj.fValues(3);
 %             fxV = u*phiU + v*phiV + theta*phiT;
 %         end
 
@@ -53,11 +85,13 @@ classdef RigidBodyFunction < BaseFunction
             p1DiscFun.plot();
         end
 
-         function RB = restrictBasisToBoundaryMesh(obj,bMesh)
+         function [RB,dofs] = restrictToBoundary(obj,bMesh)
 %              nodes      = unique(bMesh.globalConnec(:));
              mesh       = bMesh.mesh;
-             RB = RigidBodyFunction.create(mesh,obj.refPoint);
-%              s.fValues  = zeros(obj.nbasis,1);
+             RB   = RigidBodyFunction.create(mesh,obj.refPoint);
+             RB.setFValues(obj.fValues);
+             dofs = 1:obj.nbasis; % Modes are global: the same on every boundary
+%              s.fValues = zeros(obj.nbasis,1);
 %              s.ndimf    = obj.ndimf;  
 %              s.refPoint = obj.refPoint;
 % %              functionType = obj.functionType;
@@ -73,7 +107,8 @@ classdef RigidBodyFunction < BaseFunction
 
         function RB = create(mesh,refPoint)
             s.ndimf    = mesh.ndim;
-            s.fvalues  = zeros(mesh.nnodes, s.ndimf);
+            nModes     = mesh.ndim*(mesh.ndim+1)/2;
+            s.fValues  = zeros(nModes,1);
             s.mesh     = mesh;
             s.refPoint = refPoint;
             RB = RigidBodyFunction(s);
@@ -98,7 +133,7 @@ classdef RigidBodyFunction < BaseFunction
     methods (Access = private)
 
         function init(obj,cParams)
-            obj.fvalues  = cParams.fvalues;
+            obj.fValues  = cParams.fValues;
             obj.refPoint = cParams.refPoint;
             obj.mesh     = cParams.mesh;
             obj.ndimf    = cParams.ndimf;
@@ -118,7 +153,25 @@ classdef RigidBodyFunction < BaseFunction
                     obj.basisFunctions{5} = obj.computeYRotationBase3D();
                     obj.basisFunctions{6} = obj.computeZRotationBase3D();
             end
-            obj.nbasis = length(obj.basisFunctions);
+            obj.nbasis    = length(obj.basisFunctions);
+            obj.nDofs     = obj.nbasis;
+            obj.nDofsElem = obj.nbasis;
+        end
+
+        function computeBasisGradients(obj)
+            % G(i,j) = du_i/dx_j: zero for translations, skew-symmetric and
+            % constant for rotations. Same order as the basis functions.
+            nDim = obj.mesh.ndim;
+            G    = repmat({zeros(nDim)},[1 obj.nbasis]);
+            switch nDim
+                case 2
+                    G{3} = [0 -1; 1 0];
+                case 3
+                    G{4} = [0 0 0; 0 0 -1; 0 1 0];
+                    G{5} = [0 0 1; 0 0 0; -1 0 0];
+                    G{6} = [0 -1 0; 1 0 0; 0 0 0];
+            end
+            obj.basisGradients = G;
         end
 
         function f = computeXTranslationBase2D(obj)
@@ -187,9 +240,9 @@ classdef RigidBodyFunction < BaseFunction
                     phiU = obj.basisFunctions{1}.evaluate(xGLoc);
                     phiV = obj.basisFunctions{2}.evaluate(xGLoc);
                     phiT = obj.basisFunctions{3}.evaluate(xGLoc);
-                    u     = obj.fvalues(1);
-                    v     = obj.fvalues(2);
-                    theta = obj.fvalues(3);
+                    u     = obj.fValues(1);
+                    v     = obj.fValues(2);
+                    theta = obj.fValues(3);
                     fxV = u*phiU + v*phiV + theta*phiT;
                 case 3
                     phiU  = obj.basisFunctions{1}.evaluate(xGLoc);
@@ -198,12 +251,12 @@ classdef RigidBodyFunction < BaseFunction
                     phiTx = obj.basisFunctions{4}.evaluate(xGLoc);
                     phiTy = obj.basisFunctions{5}.evaluate(xGLoc);
                     phiTz = obj.basisFunctions{6}.evaluate(xGLoc);
-                    u      = obj.fvalues(1);
-                    v      = obj.fvalues(2);
-                    w      = obj.fvalues(3);
-                    thetaX = obj.fvalues(4);
-                    thetaY = obj.fvalues(5);
-                    thetaZ = obj.fvalues(6);
+                    u      = obj.fValues(1);
+                    v      = obj.fValues(2);
+                    w      = obj.fValues(3);
+                    thetaX = obj.fValues(4);
+                    thetaY = obj.fValues(5);
+                    thetaZ = obj.fValues(6);
                     fxV = u*phiU + v*phiV + w*phiW...
                           + thetaX*phiTx + thetaY*phiTy + thetaZ*phiTz;
             end

@@ -3,7 +3,6 @@ classdef LagrangianFunction < FeFunction
     properties (GetAccess = public, SetAccess = private)
         nDofs
         nDofsElem
-        bFun
     end
 
     properties (Access = private)
@@ -86,6 +85,33 @@ classdef LagrangianFunction < FeFunction
 
         function N = computeShapeFunctions(obj, xV)
             N = obj.interpolation.computeShapeFunctions(xV);
+        end
+
+        function Ni = evaluateBasis(obj,iDof,xV)
+            [node,dim] = obj.getNodeAndDimension(iDof);
+            if iscell(xV) % Sample of xV, not necessary all elements
+                xV = cell2mat(xV);
+                N  = obj.computeShapeFunctions(xV);
+                nGauss = size(xV,2);
+                nEval  = size(xV,3);
+                Ni = zeros(obj.ndimf,nGauss,nEval);
+                Ni(dim,:,:) = N(node,:,:);
+            else % All elements              If statement unified if xV always of ndims=3
+                N = obj.computeShapeFunctions(xV);
+                nGauss = size(xV,2);
+                nEval  = obj.mesh.nelem;
+                Ni = zeros(obj.ndimf,nGauss,nEval);
+                Ni(dim,:,:) = repmat(N(node,:),[1 1 nEval]);
+            end
+        end
+
+        function gradN = evaluateBasisGrad(obj,iDof,xV)
+            [node,dim] = obj.getNodeAndDimension(iDof);
+            dNdx   = obj.evaluateCartesianDerivatives(xV);
+            nGauss = size(xV,2);
+            nElem  = obj.mesh.nelem;
+            gradN  = zeros(obj.ndimf,obj.mesh.ndim,nGauss,nElem);
+            gradN(dim,:,:,:) = dNdx(:,node,:,:);
         end
 
        function gradF = computeGrad(obj,xV)
@@ -276,20 +302,14 @@ classdef LagrangianFunction < FeFunction
             f.fValues = obj.fValues/fNorm;
         end
 
-        function bF = restrictToBoundary(obj)
-            if isempty(obj.bFun)
-                [bMesh, l2g]  = obj.mesh.createSingleBoundaryMesh();
-                lastDofs = (l2g * obj.ndimf)';
-                l2gdof = zeros(length(lastDofs),obj.ndimf);
-                for i = 1:obj.ndimf
-                    l2gdof(:,i) = lastDofs - (obj.ndimf-i);
-                end
-                fun = LagrangianFunction.create(bMesh,obj.ndimf,obj.order);
-                val = obj.fValues(l2gdof);
-                fun.setFValues(val);
-                obj.bFun = fun;
+        function [bF,dofs] = restrictToBoundary(obj,bMesh)
+            % Without bMesh, restricts to the whole boundary of the mesh.
+            % dofs: global dof of each dof of bF
+            if nargin < 2
+                [bF,dofs] = obj.restrictToSingleBoundaryMesh();
+            else
+                [bF,dofs] = obj.restrictToGivenBoundaryMesh(bMesh);
             end
-            bF = obj.bFun;
         end
 
         % Operator overload
@@ -448,6 +468,28 @@ classdef LagrangianFunction < FeFunction
             obj.fValues = cParams.fValues;
             obj.ndimf   = size(cParams.fValues,2);
             obj.order   = cParams.order;
+        end
+
+        function [bF,dofs] = restrictToSingleBoundaryMesh(obj)
+            [m,nodes] = obj.mesh.createSingleBoundaryMesh();
+            [bF,dofs] = obj.restrictToNodes(m,nodes);
+        end
+
+        function [bF,dofs] = restrictToGivenBoundaryMesh(obj,bMesh)
+            nodes     = unique(bMesh.globalConnec(:));
+            [bF,dofs] = obj.restrictToNodes(bMesh.mesh,nodes);
+        end
+
+        function [bF,dofs] = restrictToNodes(obj,mesh,nodes) % Only valid for P1
+            nodes = reshape(nodes,1,[]);
+            dofs  = reshape((nodes-1)*obj.ndimf + (1:obj.ndimf)',1,[]);
+            bF    = LagrangianFunction.create(mesh,obj.ndimf,obj.order);
+            bF.setFValues(obj.fValues(nodes,:));
+        end
+
+        function [node,dim] = getNodeAndDimension(obj,iDof)
+            node = ceil(iDof/obj.ndimf);
+            dim  = iDof - (node-1)*obj.ndimf;
         end
 
         function createInterpolation(obj)

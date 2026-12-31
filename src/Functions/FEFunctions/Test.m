@@ -24,15 +24,7 @@ classdef Test < BaseFunction
         end
         
         function gradN = computeGrad(obj,xV)
-            u = obj.uFun;
-            dNdx = u.evaluateCartesianDerivatives(xV);
-            ndimf = u.ndimf;
-            node = ceil(obj.iDof/ndimf);
-            dim  = obj.iDof - (node-1)*ndimf;            
-            nGauss = size(xV,2);
-            nElem  = u.mesh.nelem;
-            gradN = zeros(ndimf,u.mesh.ndim,nGauss,nElem);
-            gradN(dim,:,:,:) = dNdx(:,node,:,:);
+            gradN = obj.uFun.evaluateBasisGrad(obj.iDof,xV);
         end
 
         function test = updateMesh(obj,m)
@@ -45,24 +37,7 @@ classdef Test < BaseFunction
     methods (Access = protected)
 
         function Ni = evaluateNew(obj,xV)
-            u     = obj.uFun;
-            ndimf = u.ndimf;
-            node = ceil(obj.iDof/ndimf);
-            dim  = obj.iDof - (node-1)*ndimf;
-            if iscell(xV) % Sample of xV, not necessary all elements
-                xV = cell2mat(xV);
-                N  = u.computeShapeFunctions(xV);
-                nGauss = size(xV,2);
-                nEval = size(xV,3);
-                Ni = zeros(ndimf,nGauss,nEval);
-                Ni(dim,:,:) = N(node,:,:);
-            else % All elements              If statement unified if xV always of ndims=3
-                N = u.computeShapeFunctions(xV);
-                nGauss = size(xV,2);
-                nEval = u.mesh.nelem;
-                Ni = zeros(ndimf,nGauss,nEval);
-                Ni(dim,:,:) = repmat(N(node,:),[1 1 nEval]);
-            end
+            Ni = obj.uFun.evaluateBasis(obj.iDof,xV);
         end
 
     end
