@@ -36,7 +36,15 @@ classdef ExternalWorkFunctional < handle
 
         function init(obj,cParams)
             obj.mesh  = cParams.mesh;
-            obj.bMesh = obj.mesh.createBoundaryMesh{4}; %% Accounting for loads of Top boundary {4} %%
+            
+            side = 4; %% Accounting for loads of Top boundary {4} %%
+
+            if isfield(cParams,'loadBoundary') % if the problem had another side prescribed
+                side = cParams.loadBoundary; % use this side
+            end
+
+            bMeshes   = obj.mesh.createBoundaryMesh();  % the four sides
+            obj.bMesh = bMeshes{side};                  % keep the loaded one
 
             u = cParams.testSpace.u;
             obj.testU    = LagrangianFunction.create(obj.bMesh.mesh,u.ndimf,u.order);      

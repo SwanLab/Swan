@@ -14,6 +14,7 @@ classdef HyperelasticProblem < handle
         functional
         tolerance % to rebuild the functional every time the material changes
         maxIter % "..."
+        bc % boundary conditions of the last load step
     end
 
     properties (Access = private)
@@ -29,8 +30,19 @@ classdef HyperelasticProblem < handle
             obj.setOptimizer(cParams); % generates the DisplacementUpdater that uses N-R
         end
 
-        function updateMaterial(obj, mat) %  from ElasticProblem.m
-            obj.material = mat;
+        function updateMaterial(obj, mat) %  og line: ElasticProblem.m
+            obj.material = mat; % save new mu and lambda (og line: ElasticProblem.m)
+
+            s.matProp      = mat;
+            s.mesh         = obj.mesh;
+            s.quadOrder    = 3;
+            s.testSpace.u  = LagrangianFunction.create(obj.mesh,obj.mesh.ndim,'P1');
+            s.loadBoundary = 2; % the cantilever load is on the right side
+            obj.functional = ElasticityFunctional(s);
+        
+            s.tolerance    = obj.tolerance;
+            s.maxIter      = obj.maxIter;
+            obj.setOptimizer(s); % Newton uses the new functional
         end
 
         function u = solve(obj) % diff from ElProbl.m, solves N-R instead of lineal Ku=f
@@ -45,7 +57,13 @@ classdef HyperelasticProblem < handle
                 obj.postprocess(iStep,cost,obj.uFun,rFun,iterMax);
             end
 
-            u = obj.uFun;
+            obj.bc  = bc; % save the full load
+            u       = obj.uFun;
+        end
+
+        function f = computeExternalForces(obj)
+            u0 = LagrangianFunction.create(obj.mesh,obj.mesh.ndim,'P1'); % displacement field full of zeros
+            f  = -obj.functional.computeGradient(u0,obj.bc); % f = -Fext
         end
 
         function p = solveAdjoint(obj,f) % new
@@ -84,6 +102,7 @@ classdef HyperelasticProblem < handle
         end
 
         function setOptimizer(obj,cParams)
+
             s.functional = obj.functional;
             s.monitor    = obj.monitor;
             s.tolerance  = cParams.tolerance;
@@ -156,8 +175,8 @@ classdef HyperelasticProblem < handle
         end
 
         function sigma = computeCauchyStress(obj,u)
-            mu     = obj.material.prop.mu;
-            lambda = obj.material.prop.lambda;
+            mu     = obj.material.mu;
+            lambda = obj.material.lambda;
             I = Identity(u);
             F = I + Grad(u);
             b = F*F';
@@ -185,11 +204,3 @@ classdef HyperelasticProblem < handle
 
 end
 
-
-% % STATE EQUATION
-% F = Identity(u) + Grad(u)';
-% jac = Det(F);
-% invFt = Inv(F');
-% 
-% P = material.mu.*(F-invFt) ...
-%   + 0.5*material.kappa.*(jac-1).*jac.*invFt;
